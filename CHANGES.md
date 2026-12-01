@@ -1,6 +1,10 @@
 # Changes
 
-## 0.2.0 (2026-11-27) — ALPHA
+## 0.2.1 (2026-12-01) — BETA
+
+- Maturity: beta. Nothing else changed since 0.2.0, described below.
+
+## 0.2.0 (2026-11-27)
 
 The studio is easier to understand the first time you open it.
 

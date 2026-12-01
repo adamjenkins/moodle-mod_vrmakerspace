@@ -13,7 +13,7 @@ It is part of the VR room suite (`mod_vrroom`): the studio reuses VR room's buil
 (`vrroomruntime_builtin`) for three.js, the WebXR helpers and the presence codec, and can use VR room's
 companion service (`vrroomruntime_companion` and its `vrroom-sync` server) for larger groups.
 
-**Status: ALPHA (0.1.0, not released yet).**
+**Status: BETA (0.2.1).**
 
 ## Requirements
 

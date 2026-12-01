@@ -3,6 +3,12 @@
 All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.1] - 2026-12-01
+
+### Changed
+
+- Maturity: beta (`MATURITY_BETA` in `version.php`); the README's status line says so. No code change since 0.2.0.
+
 ## [0.2.0] - 2026-11-27
 
 ### Added
