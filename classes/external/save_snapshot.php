@@ -39,6 +39,7 @@ class save_snapshot extends external_api {
         return new external_function_parameters([
             'cmid' => new external_value(PARAM_INT, 'Course module id'),
             'sessionid' => new external_value(PARAM_INT, 'Session id'),
+            // PARAM_RAW: base64 of a binary VRSC file; execute() decodes it strictly and session_manager validates it.
             'data' => new external_value(PARAM_RAW, 'The piece, base64-encoded'),
             'opcount' => new external_value(
                 PARAM_INT,

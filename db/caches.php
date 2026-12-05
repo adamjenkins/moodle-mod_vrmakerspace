@@ -41,6 +41,14 @@ $definitions = [
         'simpledata' => true,
         'ttl' => 3600,
     ],
+    // The questions each student asked the tutor in each activity in the last hour, counted as they are sent
+    // (tutorial::reserve_question()): the AI subsystem records a question only once it is answered.
+    'tutorquestions' => [
+        'mode' => cache_store::MODE_APPLICATION,
+        'simplekeys' => true,
+        'simpledata' => true,
+        'ttl' => 3600,
+    ],
     // When the AI last failed to answer the tutor (tutorial::mark_ai_down()), shared by the whole site: nobody is
     // offered the Ask box for a while after it.
     'aistatus' => [

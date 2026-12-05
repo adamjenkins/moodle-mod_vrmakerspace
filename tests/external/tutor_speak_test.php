@@ -222,4 +222,20 @@ final class tutor_speak_test extends \core_external\tests\externallib_testcase {
         registry::set_engine(null, null);
         parent::tearDown();
     }
+
+    /**
+     * Only someone who may make a piece, and so is shown the tutorial, may use the speech service: not a teacher.
+     */
+    public function test_refused_without_make(): void {
+        $this->resetAfterTest();
+        [$vrmakerspace] = $this->setup_activity();
+        $teacher = $this->getDataGenerator()->create_and_enrol(get_course($vrmakerspace->course), 'editingteacher');
+        $this->setUser($teacher);
+        try {
+            tutor_speak::execute((int)$vrmakerspace->cmid, 0, 'carve');
+            $this->fail('A teacher used the speech service.');
+        } catch (\required_capability_exception $e) {
+            $this->assertSame([], $this->fake->spoken);
+        }
+    }
 }

@@ -87,6 +87,8 @@ class ask_tutor extends external_api {
         $context = \context_module::instance($cm->id);
         self::validate_context($context);
         require_capability('mod/vrmakerspace:view', $context);
+        // The tutorial is shown only to someone who may make a piece (studio_helper: not in a read-only studio).
+        require_capability('mod/vrmakerspace:make', $context);
         $vrmakerspace = $DB->get_record('vrmakerspace', ['id' => $cm->instance], '*', MUST_EXIST);
 
         if (!tutorial::ai_enabled($vrmakerspace, $context)) {
@@ -100,9 +102,7 @@ class ask_tutor extends external_api {
         if ($length < 1 || $length > tutorial::MAX_QUESTION_LENGTH) {
             throw new \moodle_exception('error_tutorquestionlength', 'mod_vrmakerspace', '', tutorial::MAX_QUESTION_LENGTH);
         }
-        if (tutorial::recent_questions((int)$USER->id, (int)$context->id) >= tutorial::RATE_LIMIT) {
-            throw new \moodle_exception('error_tutorratelimit', 'mod_vrmakerspace', '', tutorial::RATE_LIMIT);
-        }
+        tutorial::reserve_question((int)$USER->id, (int)$context->id);
 
         $prompt = tutorial::build_prompt($vrmakerspace, (string)$params['step'], $question);
         $demos = tutorial::applicable_demos(\mod_vrmakerspace\local\session_manager::methods($vrmakerspace));
@@ -172,8 +172,9 @@ class ask_tutor extends external_api {
             'answer' => new external_value(PARAM_TEXT, 'The tutor\'s answer, plain text (show it as text, never as HTML)'),
             'demo' => new external_value(PARAM_ALPHANUMEXT, 'The demo the tutor gives with the answer, or empty'),
             'chunks' => new external_value(PARAM_INT, 'How many sentence chunks the answer is spoken in'),
+            // PARAM_RAW: base64 of binary audio (PARAM_BASE64 is for PEM text and changes it); the JS decodes it to a Blob.
             'audio' => new external_value(PARAM_RAW, 'Base64-encoded audio of the first chunk, or empty'),
-            'mimetype' => new external_value(PARAM_RAW, 'The audio\'s MIME type, or empty'),
+            'mimetype' => new external_value(PARAM_TEXT, 'The audio\'s MIME type, or empty'),
         ]);
     }
 }

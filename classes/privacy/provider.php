@@ -125,7 +125,7 @@ class provider implements
         ], 'privacy:metadata:vrroomsync');
 
         // The tutor's voice: each server-side speech engine the site may use (classes/speech/engine), and
-        // the browser's own recognition. The tutor's latest answer is cached for an hour to be spoken.
+        // the browser's own recognition and read-aloud. The tutor's latest answer is cached for an hour to be spoken.
         foreach (array_keys(\mod_vrmakerspace\speech\registry::ENGINES) as $engine) {
             $collection->add_external_location_link('speech_' . $engine, [
                 'audio' => 'privacy:metadata:speechserver:audio',
@@ -134,6 +134,7 @@ class provider implements
         }
         $collection->add_external_location_link('browserspeech', [
             'audio' => 'privacy:metadata:browserspeech:audio',
+            'readaloud' => 'privacy:metadata:browserspeech:readaloud',
         ], 'privacy:metadata:browserspeech');
         $collection->add_user_preference(tutorial::CONSENT_PREFERENCE, 'privacy:metadata:preference:speechconsent');
         return $collection;

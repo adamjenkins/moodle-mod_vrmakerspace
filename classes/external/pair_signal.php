@@ -41,6 +41,8 @@ class pair_signal extends external_api {
             'sessionid' => new external_value(PARAM_INT, 'Session id'),
             'peerkey' => new external_value(PARAM_ALPHANUM, 'The caller\'s peer key'),
             'topeerkey' => new external_value(PARAM_ALPHANUM, 'The recipient\'s peer key'),
+            // PARAM_RAW: a WebRTC offer, answer or candidate as JSON (SDP text), passed on unchanged to the partner and
+            // never shown; pair_manager limits its size and checks that it is UTF-8 text.
             'payload' => new external_value(PARAM_RAW, 'The message, at most 65536 bytes'),
         ]);
     }

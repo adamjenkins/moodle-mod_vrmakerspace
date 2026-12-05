@@ -54,6 +54,7 @@ class tutor_transcribe extends external_api {
     public static function execute_parameters(): external_function_parameters {
         return new external_function_parameters([
             'cmid' => new external_value(PARAM_INT, 'Course module id'),
+            // PARAM_RAW: base64 of a binary WAV file; execute() decodes it strictly and is_short_wav() checks it.
             'audio' => new external_value(PARAM_RAW, 'Base64-encoded WAV recording, at most 30 seconds'),
             'language' => new external_value(
                 PARAM_ALPHANUMEXT,
@@ -84,6 +85,8 @@ class tutor_transcribe extends external_api {
         $context = \context_module::instance($cm->id);
         self::validate_context($context);
         require_capability('mod/vrmakerspace:view', $context);
+        // The tutorial is shown only to someone who may make a piece (studio_helper: not in a read-only studio).
+        require_capability('mod/vrmakerspace:make', $context);
         $vrmakerspace = $DB->get_record('vrmakerspace', ['id' => $cm->instance], '*', MUST_EXIST);
 
         if (!tutorial::listen_enabled($vrmakerspace)) {
@@ -110,7 +113,9 @@ class tutor_transcribe extends external_api {
      * Whether bytes are a WAV recording of at most MAX_SECONDS seconds (and within the engines' upload limit).
      *
      * The length is the data chunk's size (or, for a header written for streaming, the file's size)
-     * divided by the format's bytes per second.
+     * divided by the format's bytes per second. That rate is worked out from the format (sample rate, channels and
+     * bits per sample, each within what a voice recording uses), never taken from the header's own byte rate field,
+     * which the client writes: a header that disagrees with its format is refused.
      *
      * @param string $bytes the recording
      * @return bool
@@ -129,8 +134,8 @@ class tutor_transcribe extends external_api {
         while ($offset + 8 <= $length) {
             $id = substr($bytes, $offset, 4);
             $size = unpack('V', substr($bytes, $offset + 4, 4))[1];
-            if ($id === 'fmt ' && $offset + 20 <= $length) {
-                $byterate = unpack('V', substr($bytes, $offset + 16, 4))[1];
+            if ($id === 'fmt ' && $offset + 24 <= $length) {
+                $byterate = self::format_byte_rate(substr($bytes, $offset + 8, 16));
             } else if ($id === 'data') {
                 $datasize = min($size, $length - $offset - 8);
                 break;
@@ -141,6 +146,28 @@ class tutor_transcribe extends external_api {
             return false;
         }
         return $datasize / $byterate <= self::MAX_SECONDS + 0.5;
+    }
+
+    /**
+     * The bytes per second of a WAV format chunk's first 16 bytes, worked out from its format; 0 when it is not
+     * uncompressed PCM (or float) audio of 1 or 2 channels, 8 to 48 kHz and 8 to 32 bits, or when its own byte rate and
+     * block size disagree with that.
+     *
+     * @param string $fmt the format chunk's first 16 bytes
+     * @return int
+     */
+    private static function format_byte_rate(string $fmt): int {
+        $f = unpack('vformat/vchannels/Vrate/Vbyterate/vblockalign/vbits', $fmt);
+        // 1 PCM, 3 IEEE float, 0xFFFE extensible (whose sub-format is PCM or float in practice).
+        if (!in_array($f['format'], [1, 3, 0xFFFE], true) || $f['channels'] < 1 || $f['channels'] > 2) {
+            return 0;
+        }
+        if ($f['rate'] < 8000 || $f['rate'] > 48000 || !in_array($f['bits'], [8, 16, 24, 32], true)) {
+            return 0;
+        }
+        $blockalign = $f['channels'] * intdiv($f['bits'], 8);
+        $byterate = $f['rate'] * $blockalign;
+        return $f['blockalign'] === $blockalign && $f['byterate'] === $byterate ? $byterate : 0;
     }
 
     /**

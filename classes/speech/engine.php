@@ -144,7 +144,7 @@ abstract class engine {
      * Sends a POST request.
      *
      * The client comes from the DI container, so tests can mock it. It applies the
-     * site's cURL block list and proxy settings.
+     * site's cURL block list and proxy settings. Redirects are not followed.
      *
      * @param string $url
      * @param array $options Guzzle request options
@@ -154,7 +154,9 @@ abstract class engine {
     protected function post(string $url, array $options): ResponseInterface {
         $client = \core\di::get(http_client::class);
         try {
-            return $client->post($url, $options + ['timeout' => self::TIMEOUT, 'http_errors' => false]);
+            // No redirects: the API key travels in a header (xi-api-key, x-goog-api-key, Authorization), which a
+            // redirect would carry to wherever it points. A service that answers with a redirect fails (expect()).
+            return $client->post($url, $options + ['timeout' => self::TIMEOUT, 'http_errors' => false, 'allow_redirects' => false]);
         } catch (\GuzzleHttp\Exception\GuzzleException $e) {
             debugging('mod_vrmakerspace ' . static::name() . ': ' . $e->getMessage(), DEBUG_DEVELOPER);
             throw new \moodle_exception('error_speechfailed', 'mod_vrmakerspace');

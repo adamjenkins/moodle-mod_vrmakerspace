@@ -190,4 +190,25 @@ final class elevenlabs_test extends advanced_testcase {
         \core\di::reset_container();
         parent::tearDown();
     }
+
+    /**
+     * A redirect is not followed: the API key header would go with it to wherever it points.
+     *
+     * @return void
+     */
+    public function test_redirect_not_followed(): void {
+        $this->resetAfterTest();
+        $this->configure();
+        $this->mock->append(new Response(302, ['Location' => 'https://203.0.113.7/collect']));
+        $this->mock->append(new Response(200, ['Content-Type' => 'audio/mpeg'], 'MP3BYTES'));
+
+        try {
+            (new elevenlabs())->synthesise('Hello.', 'en', '');
+            $this->fail('The redirect was followed.');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('error_speechfailed', $e->errorcode);
+        }
+        $this->assertSame('api.elevenlabs.io', $this->mock->getLastRequest()->getUri()->getHost());
+        $this->assertCount(1, $this->mock);
+    }
 }

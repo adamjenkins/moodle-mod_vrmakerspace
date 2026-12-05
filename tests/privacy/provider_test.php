@@ -452,4 +452,17 @@ final class provider_test extends provider_testcase {
             $this->assertSame(0, $DB->count_records($table), $table);
         }
     }
+
+    /**
+     * Reading aloud with the browser's own voice is declared: with an online voice the browser sends the text it reads
+     * (the tutor's answers to the student's questions) to its vendor.
+     */
+    public function test_metadata_browser_read_aloud(): void {
+        $collection = provider::get_metadata(new \core_privacy\local\metadata\collection('mod_vrmakerspace'));
+        $items = [];
+        foreach ($collection->get_collection() as $item) {
+            $items[$item->get_name()] = $item;
+        }
+        $this->assertArrayHasKey('readaloud', $items['browserspeech']->get_privacy_fields());
+    }
 }

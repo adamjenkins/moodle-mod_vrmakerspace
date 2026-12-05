@@ -80,6 +80,8 @@ class tutor_speak extends external_api {
         $context = \context_module::instance($cm->id);
         self::validate_context($context);
         require_capability('mod/vrmakerspace:view', $context);
+        // The tutorial is shown only to someone who may make a piece (studio_helper: not in a read-only studio).
+        require_capability('mod/vrmakerspace:make', $context);
         $vrmakerspace = $DB->get_record('vrmakerspace', ['id' => $cm->instance], '*', MUST_EXIST);
 
         if (!tutorial::speak_enabled($vrmakerspace)) {
@@ -139,8 +141,9 @@ class tutor_speak extends external_api {
      */
     public static function execute_returns(): external_single_structure {
         return new external_single_structure([
+            // PARAM_RAW: base64 of binary audio (PARAM_BASE64 is for PEM text and changes it); the JS decodes it to a Blob.
             'audio' => new external_value(PARAM_RAW, 'Base64-encoded audio'),
-            'mimetype' => new external_value(PARAM_RAW, 'Audio MIME type'),
+            'mimetype' => new external_value(PARAM_TEXT, 'Audio MIME type'),
             'chunks' => new external_value(PARAM_INT, 'How many chunks the text has'),
         ]);
     }

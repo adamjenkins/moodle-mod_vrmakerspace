@@ -360,4 +360,43 @@ final class ask_tutor_test extends \core_external\tests\externallib_testcase {
         }
         $this->assertNull($this->sent);
     }
+
+    /**
+     * Only someone who may make a piece, and so is shown the tutorial, may ask the tutor: not a teacher.
+     */
+    public function test_refused_without_make(): void {
+        $this->resetAfterTest();
+        $this->stub_ai();
+        [$vrmakerspace] = $this->setup_activity();
+        $teacher = $this->getDataGenerator()->create_and_enrol(get_course($vrmakerspace->course), 'editingteacher');
+        \core_ai\manager::user_policy_accepted((int)$teacher->id, \context_module::instance($vrmakerspace->cmid)->id);
+        $this->setUser($teacher);
+        try {
+            ask_tutor::execute((int)$vrmakerspace->cmid, 'welcome', 'Hello?');
+            $this->fail('A teacher asked the tutor.');
+        } catch (\required_capability_exception $e) {
+            $this->assertNull($this->sent);
+        }
+    }
+
+    /**
+     * Questions still waiting for their answer count towards the limit: the AI subsystem records a question only once
+     * it is answered, so questions sent at once must not all pass. The stub records nothing, as during that wait.
+     */
+    public function test_rate_limit_counts_questions_waiting(): void {
+        $this->resetAfterTest();
+        $this->stub_ai();
+        [$vrmakerspace] = $this->setup_activity();
+        for ($n = 1; $n <= tutorial::RATE_LIMIT; $n++) {
+            ask_tutor::execute((int)$vrmakerspace->cmid, 'welcome', 'Question ' . $n . '?');
+        }
+        $this->sent = null;
+        try {
+            ask_tutor::execute((int)$vrmakerspace->cmid, 'welcome', 'One more?');
+            $this->fail('A question over the limit was answered.');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('error_tutorratelimit', $e->errorcode);
+        }
+        $this->assertNull($this->sent);
+    }
 }

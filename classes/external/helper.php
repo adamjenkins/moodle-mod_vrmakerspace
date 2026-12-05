@@ -130,7 +130,7 @@ class helper {
     public static function peers_structure(): external_multiple_structure {
         return new external_multiple_structure(new external_single_structure([
             'userid' => new external_value(PARAM_INT, 'User id'),
-            'name' => new external_value(PARAM_RAW, 'Display name, plain text (escape it where it is shown)'),
+            'name' => new external_value(PARAM_NOTAGS, 'Display name, plain text (escape it where it is shown)'),
             'peerkey' => new external_value(PARAM_ALPHANUM, 'Peer key (32 hex)'),
             'role' => new external_value(PARAM_ALPHA, 'host or guest'),
         ]));

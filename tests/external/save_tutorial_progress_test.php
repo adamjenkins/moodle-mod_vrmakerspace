@@ -158,4 +158,21 @@ final class save_tutorial_progress_test extends \core_external\tests\externallib
         $this->expectException(\require_login_exception::class);
         save_tutorial_progress::execute((int)$vrmakerspace->cmid, 'welcome', ['welcome'], []);
     }
+
+    /**
+     * Only someone who may make a piece, and so is shown the tutorial, has tutorial progress: not a teacher.
+     */
+    public function test_refused_without_make(): void {
+        global $DB;
+        $this->resetAfterTest();
+        [$course, $vrmakerspace] = $this->setup_activity();
+        $teacher = $this->getDataGenerator()->create_and_enrol($course, 'editingteacher');
+        $this->setUser($teacher);
+        try {
+            save_tutorial_progress::execute((int)$vrmakerspace->cmid, 'welcome', ['welcome'], []);
+            $this->fail('A teacher saved tutorial progress.');
+        } catch (\required_capability_exception $e) {
+            $this->assertFalse($DB->record_exists('vrmakerspace_tutorial', ['userid' => $teacher->id]));
+        }
+    }
 }

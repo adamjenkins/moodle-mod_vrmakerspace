@@ -201,4 +201,31 @@ final class tutor_transcribe_test extends \core_external\tests\externallib_testc
         registry::set_engine(null, null);
         parent::tearDown();
     }
+
+    /**
+     * Only someone who may make a piece, and so is shown the tutorial, may use the speech service: not a teacher.
+     */
+    public function test_refused_without_make(): void {
+        $this->resetAfterTest();
+        [$vrmakerspace] = $this->setup_activity();
+        $teacher = $this->getDataGenerator()->create_and_enrol(get_course($vrmakerspace->course), 'editingteacher');
+        $this->setUser($teacher);
+        try {
+            tutor_transcribe::execute((int)$vrmakerspace->cmid, base64_encode(fake_speech_engine::wav()), 'en');
+            $this->fail('A teacher used the speech service.');
+        } catch (\required_capability_exception $e) {
+            $this->assertSame([], $this->fake->heard);
+        }
+    }
+
+    /**
+     * The length is judged from the recording's own format, not a byte rate the client writes in the header: a
+     * 90-second recording (16 kHz, mono, 16-bit) whose header claims four times its real byte rate is refused.
+     */
+    public function test_refuses_false_byte_rate(): void {
+        $long = fake_speech_engine::wav(tutor_transcribe::MAX_SECONDS * 3);
+        $this->assertFalse(tutor_transcribe::is_short_wav($long));
+        $forged = substr_replace($long, pack('V', 128000), 28, 4);
+        $this->assertFalse(tutor_transcribe::is_short_wav($forged));
+    }
 }

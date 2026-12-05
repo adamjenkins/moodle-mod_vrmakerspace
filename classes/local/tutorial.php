@@ -559,6 +559,38 @@ final class tutorial {
     }
 
     /**
+     * Count a question towards the limit, or refuse it when RATE_LIMIT questions were asked in the last RATE_WINDOW
+     * seconds. The count and the reservation are made under a lock, and a question counts as soon as it is sent:
+     * questions sent at once, before any is answered (only then does the AI subsystem record it), cannot all pass.
+     *
+     * @param int $userid the user
+     * @param int $contextid the activity's context id
+     * @param int|null $now the time, for tests
+     * @throws \moodle_exception error_tutorratelimit
+     */
+    public static function reserve_question(int $userid, int $contextid, ?int $now = null): void {
+        $now = $now ?? time();
+        $refused = new \moodle_exception('error_tutorratelimit', 'mod_vrmakerspace', '', self::RATE_LIMIT);
+        $lock = \core\lock\lock_config::get_lock_factory('mod_vrmakerspace_tutor')->get_lock("ask_{$userid}_{$contextid}", 10);
+        if (!$lock) {
+            throw $refused;
+        }
+        try {
+            $cache = \cache::make('mod_vrmakerspace', 'tutorquestions');
+            $key = $userid . '_' . $contextid;
+            $stamps = $cache->get($key);
+            $stamps = array_values(array_filter(is_array($stamps) ? $stamps : [], fn($t) => (int)$t > $now - self::RATE_WINDOW));
+            if (max(count($stamps), self::recent_questions($userid, $contextid)) >= self::RATE_LIMIT) {
+                throw $refused;
+            }
+            $stamps[] = $now;
+            $cache->set($key, $stamps);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
      * The demos of an activity with these ways of making, in tour order.
      *
      * @param string $methods the ways of making (cleaned here)

@@ -85,6 +85,8 @@ class save_tutorial_progress extends external_api {
         $context = \context_module::instance($cm->id);
         self::validate_context($context);
         require_capability('mod/vrmakerspace:view', $context);
+        // The tutorial is shown only to someone who may make a piece (studio_helper: not in a read-only studio).
+        require_capability('mod/vrmakerspace:make', $context);
         $vrmakerspace = $DB->get_record('vrmakerspace', ['id' => $cm->instance], '*', MUST_EXIST);
         if (!tutorial::is_enabled($vrmakerspace)) {
             throw new \moodle_exception('error_nottutorial', 'mod_vrmakerspace');

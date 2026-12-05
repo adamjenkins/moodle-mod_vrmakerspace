@@ -53,17 +53,24 @@ class rate_limiter {
             throw new \coding_exception('Unknown speech service ' . $service);
         }
         $now = $now ?? time();
-        $cache = \cache::make('mod_vrmakerspace', 'speechrate');
         $key = $service . '_' . $userid;
-
-        $stamps = $cache->get($key);
-        $stamps = is_array($stamps) ? $stamps : [];
-        $stamps = array_values(array_filter($stamps, fn($t) => (int) $t > $now - self::WINDOW));
-
-        if (count($stamps) >= self::LIMITS[$service]) {
+        // Counted and recorded under a lock, so that calls sent at once cannot all pass the count.
+        $lock = \core\lock\lock_config::get_lock_factory('mod_vrmakerspace_speech')->get_lock($key, 10);
+        if (!$lock) {
             throw new \moodle_exception('error_speechratelimit', 'mod_vrmakerspace');
         }
-        $stamps[] = $now;
-        $cache->set($key, $stamps);
+        try {
+            $cache = \cache::make('mod_vrmakerspace', 'speechrate');
+            $stamps = $cache->get($key);
+            $stamps = is_array($stamps) ? $stamps : [];
+            $stamps = array_values(array_filter($stamps, fn($t) => (int) $t > $now - self::WINDOW));
+            if (count($stamps) >= self::LIMITS[$service]) {
+                throw new \moodle_exception('error_speechratelimit', 'mod_vrmakerspace');
+            }
+            $stamps[] = $now;
+            $cache->set($key, $stamps);
+        } finally {
+            $lock->release();
+        }
     }
 }

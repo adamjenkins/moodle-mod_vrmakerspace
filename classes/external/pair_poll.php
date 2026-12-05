@@ -91,6 +91,8 @@ class pair_poll extends external_api {
             'signals' => new external_multiple_structure(new external_single_structure([
                 'id' => new external_value(PARAM_INT, 'Message id: send the highest as afterid next time'),
                 'frompeerkey' => new external_value(PARAM_ALPHANUM, 'The sender\'s peer key'),
+                // PARAM_RAW: the partner's WebRTC message (JSON with SDP text) as pair_signal accepted it; read by the JS
+                // as data, never shown.
                 'payload' => new external_value(PARAM_RAW, 'The message as sent'),
             ])),
         ]);

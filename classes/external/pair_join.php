@@ -80,10 +80,12 @@ class pair_join extends external_api {
             'peerkey' => new external_value(PARAM_ALPHANUM, 'The caller\'s peer key (32 hex): send it with every pair call'),
             'role' => new external_value(PARAM_ALPHA, 'host (orders the edits) or guest'),
             'userid' => new external_value(PARAM_INT, 'The caller\'s user id'),
-            'name' => new external_value(PARAM_RAW, 'The caller\'s display name, plain text'),
+            'name' => new external_value(PARAM_NOTAGS, 'The caller\'s display name, plain text'),
             'peers' => helper::peers_structure(),
             'iceservers' => new external_multiple_structure(new external_single_structure([
+                // PARAM_RAW: stun: and turn: addresses from VR room's settings, which PARAM_URL refuses.
                 'urls' => new external_multiple_structure(new external_value(PARAM_RAW, 'A STUN or TURN URL')),
+                // PARAM_RAW: TURN credentials made by VR room (a time and an HMAC), which the browser must get unchanged.
                 'username' => new external_value(PARAM_RAW, 'TURN user name, empty for none'),
                 'credential' => new external_value(PARAM_RAW, 'TURN credential, empty for none'),
             ])),

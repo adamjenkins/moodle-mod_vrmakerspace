@@ -71,12 +71,14 @@ class companion_join extends external_api {
      */
     public static function execute_returns(): external_single_structure {
         return new external_single_structure([
+            // PARAM_RAW: a wss:// address from the admin's setting, which PARAM_URL refuses (it takes http, https and ftp).
             'url' => new external_value(PARAM_RAW, 'WebSocket address of the companion service'),
+            // PARAM_RAW: a signed JWT made here (base64url parts joined by dots), passed to the service unchanged.
             'token' => new external_value(PARAM_RAW, 'Join token (a JWT)'),
             'expires' => new external_value(PARAM_INT, 'When the token expires'),
             'room' => new external_value(PARAM_ALPHANUM, 'The piece\'s room id'),
             'peerid' => new external_value(PARAM_ALPHANUM, 'The caller\'s peer id in the room'),
-            'name' => new external_value(PARAM_RAW, 'The caller\'s display name, plain text'),
+            'name' => new external_value(PARAM_NOTAGS, 'The caller\'s display name, plain text'),
             'max' => new external_value(PARAM_INT, 'Most people in the room'),
         ]);
     }
