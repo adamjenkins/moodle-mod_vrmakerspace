@@ -133,6 +133,53 @@ class view_helper {
     }
 
     /**
+     * Every piece a teacher may see, as rows of the activity page's table.
+     *
+     * @param \stdClass $vrmakerspace the vrmakerspace row
+     * @param \cm_info|\stdClass $cm the course module
+     * @param \context_module $context the activity context
+     * @param bool $canmanage whether to give each row its management links
+     * @param array $names user id => full name, filled as users are looked up
+     * @return array the rows
+     */
+    public static function all_pieces(
+        \stdClass $vrmakerspace,
+        $cm,
+        \context_module $context,
+        bool $canmanage,
+        array &$names
+    ): array {
+        $istutorial = tutorial::is_enabled($vrmakerspace);
+        $tracked = session_manager::is_group_work($vrmakerspace) && !empty($vrmakerspace->trackcontributions);
+        $rows = [];
+        $tutorialprogress = $istutorial ? tutorial::get_all_progress((int)$vrmakerspace->id) : [];
+        $methods = session_manager::methods($vrmakerspace);
+        $modelfirst = tutorial::model_first($vrmakerspace);
+        foreach (self::visible_sessions($vrmakerspace, $cm, $context) as $session) {
+            $latest = session_manager::get_latest_snapshot((int)$session->id);
+            $contributions = [];
+            if ($tracked) {
+                foreach (self::contribution_rows((int)$session->id, $context, $names) as $row) {
+                    $a = ['name' => $row['name'], 'share' => $row['share']];
+                    $contributions[] = get_string('contributionof', 'vrmakerspace', $a);
+                }
+            }
+            $rows[] = [
+                'owner' => self::owner_name($session, $context, $names),
+                'versions' => $latest ? (int)$latest->version : 0,
+                'lastsaved' => $latest ? userdate($latest->timecreated) : get_string('never'),
+                'status' => self::status_text($session),
+                'url' => $latest ? session_manager::snapshot_url($latest, $context)->out(false) : '',
+                'viewurl' => $latest ? self::studio_url($context, (int)$session->id)->out(false) : '',
+                'contributions' => implode(', ', $contributions),
+                'tutorial' => $istutorial ? self::tutorial_text($session, $tutorialprogress, $methods, $modelfirst) : '',
+                'managelinks' => $canmanage ? self::manage_links($session, $context) : [],
+            ];
+        }
+        return $rows;
+    }
+
+    /**
      * The members' shares of a piece, for a table.
      *
      * @param int $sessionid the session id

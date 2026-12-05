@@ -153,31 +153,7 @@ if (has_capability('mod/vrmakerspace:make', $context)) {
 
 // Every piece, for teachers.
 if (has_capability('mod/vrmakerspace:viewallsubmissions', $context)) {
-    $rows = [];
-    $tutorialprogress = $istutorial ? tutorial::get_all_progress((int)$vrmakerspace->id) : [];
-    $methods = session_manager::methods($vrmakerspace);
-    $modelfirst = tutorial::model_first($vrmakerspace);
-    foreach (view_helper::visible_sessions($vrmakerspace, $cm, $context) as $session) {
-        $latest = session_manager::get_latest_snapshot((int)$session->id);
-        $contributions = [];
-        if ($tracked) {
-            foreach (view_helper::contribution_rows((int)$session->id, $context, $names) as $row) {
-                $a = ['name' => $row['name'], 'share' => $row['share']];
-                $contributions[] = get_string('contributionof', 'vrmakerspace', $a);
-            }
-        }
-        $rows[] = [
-            'owner' => view_helper::owner_name($session, $context, $names),
-            'versions' => $latest ? (int)$latest->version : 0,
-            'lastsaved' => $latest ? userdate($latest->timecreated) : get_string('never'),
-            'status' => view_helper::status_text($session),
-            'url' => $latest ? session_manager::snapshot_url($latest, $context)->out(false) : '',
-            'viewurl' => $latest ? view_helper::studio_url($context, (int)$session->id)->out(false) : '',
-            'contributions' => implode(', ', $contributions),
-            'tutorial' => $istutorial ? view_helper::tutorial_text($session, $tutorialprogress, $methods, $modelfirst) : '',
-            'managelinks' => $canmanage ? view_helper::manage_links($session, $context) : [],
-        ];
-    }
+    $rows = view_helper::all_pieces($vrmakerspace, $cm, $context, $canmanage, $names);
     $templatecontext['canviewall'] = true;
     $templatecontext['canmanage'] = $canmanage;
     $templatecontext['allsculptures'] = $rows;
