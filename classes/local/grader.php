@@ -47,10 +47,9 @@ class grader {
         $now = time();
         $existing = $DB->get_record('vrmakerspace_grades', ['vrmakerspaceid' => $vrmakerspace->id, 'userid' => $userid]);
         if ($existing) {
-            $existing->grade = $grade;
-            $existing->grader = $graderid;
-            $existing->timemodified = $now;
-            $DB->update_record('vrmakerspace_grades', $existing);
+            // Only the columns this changes, not the whole row read above.
+            $DB->update_record('vrmakerspace_grades', (object)['id' => $existing->id, 'grade' => $grade, 'grader' => $graderid,
+                'timemodified' => $now]);
         } else {
             $DB->insert_record('vrmakerspace_grades', (object)[
                 'vrmakerspaceid' => $vrmakerspace->id,

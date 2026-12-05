@@ -259,4 +259,21 @@ final class lib_test extends \advanced_testcase {
         $this->assertSame(0, $DB->count_records('vrmakerspace_tutorial', ['vrmakerspaceid' => $vrmakerspace->id]));
         $this->assertSame(1, $DB->count_records('vrmakerspace_tutorial', ['vrmakerspaceid' => $kept->id]));
     }
+
+    /**
+     * Uninstalling removes the users' speech consent preference, which core's uninstall leaves behind.
+     */
+    public function test_uninstall_removes_speech_consent(): void {
+        global $CFG, $DB;
+        $this->resetAfterTest();
+        $user = $this->getDataGenerator()->create_user();
+        set_user_preference(\mod_vrmakerspace\local\tutorial::CONSENT_PREFERENCE, 1, $user);
+        $file = $CFG->dirroot . '/mod/vrmakerspace/db/uninstall.php';
+        if (file_exists($file)) {
+            require_once($file);
+            xmldb_vrmakerspace_uninstall();
+        }
+        $preference = \mod_vrmakerspace\local\tutorial::CONSENT_PREFERENCE;
+        $this->assertFalse($DB->record_exists('user_preferences', ['name' => $preference]));
+    }
 }

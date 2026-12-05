@@ -537,31 +537,35 @@ class session_manager {
         }
 
         $transaction = $DB->start_delegated_transaction();
-        $version = (int)$DB->get_field_sql(
-            'SELECT COALESCE(MAX(version), 0) FROM {vrmakerspace_snapshots} WHERE sessionid = ?',
-            [$session->id]
-        ) + 1;
-        $snapshot = (object)[
-            'sessionid' => $session->id,
-            'version' => $version,
-            'userid' => $userid,
-            'opcount' => (int)$header['seq'],
-            'filesize' => $size,
-            'timecreated' => $now,
-        ];
-        $snapshot->id = $DB->insert_record('vrmakerspace_snapshots', $snapshot);
-        get_file_storage()->create_file_from_string([
-            'contextid' => $context->id,
-            'component' => 'mod_vrmakerspace',
-            'filearea' => self::FILEAREA,
-            'itemid' => $snapshot->id,
-            'filepath' => '/',
-            'filename' => self::snapshot_filename($snapshot),
-            'userid' => $userid,
-        ], $data);
-        $DB->set_field('vrmakerspace_sessions', 'timemodified', $now, ['id' => $session->id]);
-        self::prune_versions($session, $context);
-        $transaction->allow_commit();
+        try {
+            $version = (int)$DB->get_field_sql(
+                'SELECT COALESCE(MAX(version), 0) FROM {vrmakerspace_snapshots} WHERE sessionid = ?',
+                [$session->id]
+            ) + 1;
+            $snapshot = (object)[
+                'sessionid' => $session->id,
+                'version' => $version,
+                'userid' => $userid,
+                'opcount' => (int)$header['seq'],
+                'filesize' => $size,
+                'timecreated' => $now,
+            ];
+            $snapshot->id = $DB->insert_record('vrmakerspace_snapshots', $snapshot);
+            get_file_storage()->create_file_from_string([
+                'contextid' => $context->id,
+                'component' => 'mod_vrmakerspace',
+                'filearea' => self::FILEAREA,
+                'itemid' => $snapshot->id,
+                'filepath' => '/',
+                'filename' => self::snapshot_filename($snapshot),
+                'userid' => $userid,
+            ], $data);
+            $DB->set_field('vrmakerspace_sessions', 'timemodified', $now, ['id' => $session->id]);
+            self::prune_versions($session, $context);
+            $transaction->allow_commit();
+        } catch (\Throwable $e) {
+            $transaction->rollback($e);
+        }
         return $snapshot;
     }
 
@@ -586,23 +590,30 @@ class session_manager {
     ): \stdClass {
         global $DB;
         $transaction = $DB->start_delegated_transaction();
-        $fs = get_file_storage();
-        $fs->delete_area_files($context->id, 'mod_vrmakerspace', self::FILEAREA, $snapshot->id);
-        $fs->create_file_from_string([
-            'contextid' => $context->id,
-            'component' => 'mod_vrmakerspace',
-            'filearea' => self::FILEAREA,
-            'itemid' => $snapshot->id,
-            'filepath' => '/',
-            'filename' => self::snapshot_filename($snapshot),
-            'userid' => $userid,
-        ], $data);
-        $snapshot->opcount = $opcount;
-        $snapshot->filesize = strlen($data);
-        $snapshot->timecreated = $now;
-        $DB->update_record('vrmakerspace_snapshots', $snapshot);
-        $DB->set_field('vrmakerspace_sessions', 'timemodified', $now, ['id' => $snapshot->sessionid]);
-        $transaction->allow_commit();
+        try {
+            $fs = get_file_storage();
+            $fs->delete_area_files($context->id, 'mod_vrmakerspace', self::FILEAREA, $snapshot->id);
+            $fs->create_file_from_string([
+                'contextid' => $context->id,
+                'component' => 'mod_vrmakerspace',
+                'filearea' => self::FILEAREA,
+                'itemid' => $snapshot->id,
+                'filepath' => '/',
+                'filename' => self::snapshot_filename($snapshot),
+                'userid' => $userid,
+            ], $data);
+            $snapshot->opcount = $opcount;
+            $snapshot->filesize = strlen($data);
+            $snapshot->timecreated = $now;
+            // Only the columns this changes: a whole row read earlier would undo a change made meanwhile (a privacy
+            // deletion setting userid to 0).
+            $DB->update_record('vrmakerspace_snapshots', (object)['id' => $snapshot->id, 'opcount' => $opcount,
+                'filesize' => $snapshot->filesize, 'timecreated' => $now]);
+            $DB->set_field('vrmakerspace_sessions', 'timemodified', $now, ['id' => $snapshot->sessionid]);
+            $transaction->allow_commit();
+        } catch (\Throwable $e) {
+            $transaction->rollback($e);
+        }
         return $snapshot;
     }
 
@@ -710,13 +721,39 @@ class session_manager {
      */
     public static function snapshot_without_author(string $data, $authors): ?string {
         $authors = array_map('strval', (array)$authors);
+        return self::snapshot_with_authors($data, fn(string $author) => in_array($author, $authors, true) ? null : $author);
+    }
+
+    /**
+     * A snapshot whose mesh selections are kept under other author ids.
+     *
+     * @param string $data the snapshot
+     * @param callable $map an author id => the id to keep the selection under, or null to drop it
+     * @return string|null the new snapshot, or null when nothing changed
+     */
+    public static function snapshot_with_authors(string $data, callable $map): ?string {
         $parsed = self::mesh_document($data);
         if (!$parsed) {
             return null;
         }
         [$doc, $compressed, $gridlength] = $parsed;
-        $kept = array_values(array_filter($doc->s, fn($row) => !is_array($row) || !in_array($row[0] ?? null, $authors, true)));
-        if (count($kept) === count($doc->s)) {
+        $kept = [];
+        $changed = false;
+        foreach ($doc->s as $row) {
+            if (!is_array($row) || !is_string($row[0] ?? null)) {
+                $kept[] = $row;
+                continue;
+            }
+            $author = $map($row[0]);
+            if ($author !== $row[0]) {
+                $changed = true;
+            }
+            if ($author !== null) {
+                $row[0] = $author;
+                $kept[] = $row;
+            }
+        }
+        if (!$changed) {
             return null;
         }
         $doc->s = $kept;
@@ -733,10 +770,23 @@ class session_manager {
      * @param string|string[] $author the author id, or ids, of the selections
      */
     public static function remove_author_from_snapshots(\stdClass $session, \context_module $context, $author): void {
+        $authors = array_map('strval', (array)$author);
+        self::map_snapshot_authors($session, $context, fn(string $id) => in_array($id, $authors, true) ? null : $id);
+    }
+
+    /**
+     * Keep the mesh selections of every saved version of a piece under other author ids (a restore: the people's new
+     * ids), or drop them.
+     *
+     * @param \stdClass $session the session row
+     * @param \context_module $context the activity's context
+     * @param callable $map an author id => the id to keep the selection under, or null to drop it
+     */
+    public static function map_snapshot_authors(\stdClass $session, \context_module $context, callable $map): void {
         global $DB;
         foreach ($DB->get_records('vrmakerspace_snapshots', ['sessionid' => $session->id]) as $snapshot) {
             $file = self::get_snapshot_file($snapshot, $context);
-            $data = $file ? self::snapshot_without_author($file->get_content(), $author) : null;
+            $data = $file ? self::snapshot_with_authors($file->get_content(), $map) : null;
             if ($data === null) {
                 continue;
             }
@@ -851,6 +901,34 @@ class session_manager {
         global $DB;
         $records = $DB->get_records('vrmakerspace_snapshots', ['sessionid' => $sessionid], 'version DESC', '*', 0, 1);
         return $records ? reset($records) : null;
+    }
+
+    /**
+     * The newest version of each of some sessions, in one query.
+     *
+     * @param int[] $sessionids the session ids
+     * @return \stdClass[] session id => vrmakerspace_snapshots row (sessions with no version are missing)
+     */
+    public static function latest_snapshots(array $sessionids): array {
+        global $DB;
+        if (!$sessionids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal(array_map('intval', $sessionids));
+        $records = $DB->get_records_sql(
+            "SELECT s.*
+               FROM {vrmakerspace_snapshots} s
+               JOIN (SELECT sessionid, MAX(version) AS version
+                       FROM {vrmakerspace_snapshots}
+                      WHERE sessionid $insql
+                   GROUP BY sessionid) latest ON latest.sessionid = s.sessionid AND latest.version = s.version",
+            $params
+        );
+        $latest = [];
+        foreach ($records as $record) {
+            $latest[(int)$record->sessionid] = $record;
+        }
+        return $latest;
     }
 
     /**

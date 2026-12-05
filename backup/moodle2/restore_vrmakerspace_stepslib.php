@@ -22,6 +22,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use mod_vrmakerspace\local\companion_manager;
 use mod_vrmakerspace\local\session_manager;
 use mod_vrmakerspace\local\tutorial;
 
@@ -31,9 +32,13 @@ use mod_vrmakerspace\local\tutorial;
  * Restore input is untrusted: the activity's settings are normalised as the form's are, a piece
  * whose owner (user or group) was not restored is skipped with its versions and shares, and a grade
  * or share of a user who was not restored is skipped, and so is their tutorial progress, whose step
- * keys are kept only when they are steps of the restored activity.
+ * keys are kept only when they are steps of the restored activity. A grade outside the activity's range is skipped.
+ * The mesh selections inside restored versions are kept under the restored people's ids (after_execute()).
  */
 class restore_vrmakerspace_activity_structure_step extends restore_activity_structure_step {
+    /** @var int[] restored piece id => its id in the backup */
+    private array $sessions = [];
+
     /**
      * The paths of the XML.
      *
@@ -112,6 +117,7 @@ class restore_vrmakerspace_activity_structure_step extends restore_activity_stru
         }
         $newid = $DB->insert_record('vrmakerspace_sessions', $data);
         $this->set_mapping('vrmakerspace_session', $oldid, $newid);
+        $this->sessions[(int)$newid] = (int)$oldid;
     }
 
     /**
@@ -183,7 +189,20 @@ class restore_vrmakerspace_activity_structure_step extends restore_activity_stru
         if ($DB->record_exists('vrmakerspace_grades', ['vrmakerspaceid' => $data->vrmakerspaceid, 'userid' => $data->userid])) {
             return;
         }
+        // The same rule as the grading page (grader::save_grade()): a number from 0 to the activity's maximum, or none.
+        $max = (float)$DB->get_field('vrmakerspace', 'grade', ['id' => $data->vrmakerspaceid], MUST_EXIST);
+        $grade = $data->grade ?? null;
+        if ($grade !== null && $grade !== '') {
+            if (!is_numeric($grade) || (float)$grade < 0 || (float)$grade > $max) {
+                return;
+            }
+            $data->grade = (float)$grade;
+        } else {
+            $data->grade = null;
+        }
         $data->grader = (int)$data->grader ? (int)$this->get_mappingid('user', $data->grader) : 0;
+        $data->timecreated = max(0, (int)($data->timecreated ?? 0));
+        $data->timemodified = max(0, (int)($data->timemodified ?? 0));
         $DB->insert_record('vrmakerspace_grades', $data);
     }
 
@@ -236,5 +255,50 @@ class restore_vrmakerspace_activity_structure_step extends restore_activity_stru
         $this->add_related_files('mod_vrmakerspace', 'intro', null);
         $this->add_related_files('mod_vrmakerspace', 'startmodel', null);
         $this->add_related_files('mod_vrmakerspace', 'snapshots', 'vrmakerspace_snapshot');
+        $this->map_selection_authors();
+    }
+
+    /**
+     * Keep the mesh selections in the restored versions under the restored people's ids: 'u' and the new user id, and
+     * the companion peer id made from the new user and piece (companion_manager::peer_id(); it is made from the piece's
+     * id, so it changes even when the users do not). A selection of someone not restored, or under an id this site did
+     * not make, is dropped: it could not be found as anyone's later, to be exported or deleted.
+     *
+     * @return void
+     */
+    protected function map_selection_authors(): void {
+        global $DB;
+        if (!$this->sessions) {
+            return;
+        }
+        $users = $DB->get_records_menu(
+            'backup_ids_temp',
+            ['backupid' => $this->get_restoreid(), 'itemname' => 'user'],
+            '',
+            'itemid, newitemid'
+        );
+        $context = context::instance_by_id($this->task->get_contextid());
+        foreach ($this->sessions as $newid => $oldid) {
+            $session = $DB->get_record('vrmakerspace_sessions', ['id' => $newid], '*', MUST_EXIST);
+            $peers = null;
+            $map = function (string $author) use ($users, $oldid, $newid, &$peers): ?string {
+                if (preg_match('/^u([0-9]+)$/', $author, $match)) {
+                    return empty($users[$match[1]]) ? null : 'u' . (int)$users[$match[1]];
+                }
+                if ($peers === null) {
+                    $peers = [];
+                    if (companion_manager::is_installed()) {
+                        foreach ($users as $old => $new) {
+                            if ($new) {
+                                $from = companion_manager::peer_id((int)$old, $oldid);
+                                $peers[$from] = companion_manager::peer_id((int)$new, $newid);
+                            }
+                        }
+                    }
+                }
+                return $peers[$author] ?? null;
+            };
+            session_manager::map_snapshot_authors($session, $context, $map);
+        }
     }
 }

@@ -637,4 +637,36 @@ final class session_manager_test extends \advanced_testcase {
         $this->assertSame(2, (int)$other->version);
         $this->assertSame(2, $DB->count_records('vrmakerspace_snapshots', ['sessionid' => $session->id]));
     }
+
+    /**
+     * A save that fails inside its transaction (here the file store refuses the file) rolls it back: no version row is
+     * left and no transaction stays open for a caller that catches the error.
+     */
+    public function test_failed_save_rolls_back(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->preventResetByRollback();
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course(['summary' => '']);
+        $vrmakerspace = $gen->create_module('vrmakerspace', ['course' => $course->id]);
+        $student = $gen->create_and_enrol($course, 'student');
+        $context = \context_module::instance($vrmakerspace->cmid);
+        $maker = $gen->get_plugin_generator('mod_vrmakerspace');
+        $session = $maker->create_session(['vrmakerspaceid' => $vrmakerspace->id, 'userid' => $student->id]);
+        // The id the next version gets, and a file already where its file would go.
+        $probe = $DB->insert_record('vrmakerspace_snapshots', (object)['sessionid' => 0, 'version' => 0, 'userid' => 0,
+            'opcount' => 0, 'filesize' => 0, 'timecreated' => 0]);
+        $DB->delete_records('vrmakerspace_snapshots', ['id' => $probe]);
+        get_file_storage()->create_file_from_string(['contextid' => $context->id, 'component' => 'mod_vrmakerspace',
+            'filearea' => session_manager::FILEAREA, 'itemid' => $probe + 1, 'filepath' => '/',
+            'filename' => 'piece-v1.vrsc'], 'in the way');
+
+        try {
+            session_manager::save_snapshot($session, $context, (int)$student->id, $maker->snapshot_data());
+            $this->fail('The save did not fail.');
+        } catch (\stored_file_creation_exception $e) {
+            $this->assertFalse($DB->is_transaction_started());
+        }
+        $this->assertSame(0, $DB->count_records('vrmakerspace_snapshots', ['sessionid' => $session->id]));
+    }
 }

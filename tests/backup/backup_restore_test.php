@@ -206,4 +206,72 @@ final class backup_restore_test extends \advanced_testcase {
         $this->assertSame('pan', $row->laststep);
         $this->assertSame(1800000000, (int)$row->timecompleted);
     }
+
+    /**
+     * A grade outside the activity's range in a backup (an .mbz is input) is not restored; one in range is.
+     */
+    public function test_restore_grade_out_of_range(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course(['summary' => '']);
+        $vrmakerspace = $this->getDataGenerator()->create_module('vrmakerspace', ['course' => $course->id, 'grade' => 100]);
+        $students = [];
+        foreach ([70.0, 1000.0, -5.0] as $grade) {
+            $student = $this->getDataGenerator()->create_and_enrol($course, 'student');
+            grader::save_grade($vrmakerspace, (int)$student->id, 50.0, 2);
+            $DB->set_field('vrmakerspace_grades', 'grade', $grade, ['userid' => $student->id]);
+            $students[] = (int)$student->id;
+        }
+
+        $newcourseid = $this->backup_and_restore($course);
+
+        $restored = $DB->get_record('vrmakerspace', ['course' => $newcourseid], '*', MUST_EXIST);
+        $grades = $DB->get_records_menu('vrmakerspace_grades', ['vrmakerspaceid' => $restored->id], '', 'userid, grade');
+        $this->assertSame([$students[0]], array_map('intval', array_keys($grades)));
+        $this->assertEquals(70.0, (float)$grades[$students[0]]);
+    }
+
+    /**
+     * Mesh selections in restored versions are kept under the restored people's ids: a companion peer id is made from
+     * the piece, so it is made again for the new piece; the selection of someone who was not restored is dropped.
+     */
+    public function test_restore_selection_authors(): void {
+        global $DB;
+        if (!\mod_vrmakerspace\local\companion_manager::is_installed()) {
+            $this->markTestSkipped('The companion plugin (vrroomruntime_companion) is not installed.');
+        }
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course(['summary' => '']);
+        $vrmakerspace = $this->getDataGenerator()->create_module('vrmakerspace', ['course' => $course->id,
+            'workmode' => session_manager::MODE_GROUP]);
+        $student = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        $group = $this->getDataGenerator()->create_group(['courseid' => $course->id, 'name' => 'Otters']);
+        $this->getDataGenerator()->create_group_member(['groupid' => $group->id, 'userid' => $student->id]);
+        $generator = $this->getDataGenerator()->get_plugin_generator('mod_vrmakerspace');
+        $session = $generator->create_session(['vrmakerspaceid' => $vrmakerspace->id, 'groupid' => $group->id]);
+        $peer = \mod_vrmakerspace\local\companion_manager::peer_id((int)$student->id, (int)$session->id);
+        $authors = [$peer, 'u' . $student->id, 'u987654321'];
+        $rows = array_map(fn($author, $i) => '["' . $author . '","f",[' . ($i + 1) . ']]', $authors, array_keys($authors));
+        $data = $generator->snapshot_data('selections', 9);
+        $data = str_replace('"s":[]', '"s":[' . implode(',', $rows) . ']', $data);
+        $data = substr_replace($data, pack('V', strlen($data) - 48), 44, 4);
+        session_manager::save_snapshot($session, \context_module::instance($vrmakerspace->cmid), (int)$student->id, $data);
+
+        $newcourseid = $this->backup_and_restore($course);
+
+        $restored = $DB->get_record('vrmakerspace', ['course' => $newcourseid], '*', MUST_EXIST);
+        $newsession = $DB->get_record('vrmakerspace_sessions', ['vrmakerspaceid' => $restored->id], '*', MUST_EXIST);
+        $cm = get_coursemodule_from_instance('vrmakerspace', $restored->id, $newcourseid, false, MUST_EXIST);
+        $snapshot = session_manager::get_latest_snapshot((int)$newsession->id);
+        $content = session_manager::get_snapshot_file($snapshot, \context_module::instance($cm->id))->get_content();
+        $this->assertSame(
+            [['f', [1]], ['f', [2]]],
+            session_manager::author_selections($content, session_manager::author_ids((int)$student->id, (int)$newsession->id))
+        );
+        $this->assertStringNotContainsString('u987654321', $content);
+        $this->assertStringNotContainsString($peer, $content);
+        session_manager::validate_snapshot($content);
+    }
 }
