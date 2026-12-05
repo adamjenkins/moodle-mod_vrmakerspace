@@ -10,6 +10,11 @@ All notable changes to this plugin are documented here. The format follows
 - Moodle 5.3 only: `requires` 2026100500 (5.3.0), `supported` [503, 503], composer `moodle/moodle >=5.3 <5.4`. The dependency is `vrroomruntime_builtin` 2026112901 (VR room 0.2.1), the first with `three-lazy`, which `studio-lazy.js` and `quickview-lazy.js` now import instead of the `three` re-export.
 - Every AMD module is renamed `*-lazy` (34 files), so none is bundled into `core/first.js` on every page of the site (438 KB before). `studio.php` and `grade.php` call `studio-lazy` and `quickview-lazy`.
 - Phone More sheet: `max-height: 40%` of the 3D view, about a third of the screen (was 48% and 55%).
+
+### Fixed (phone layout)
+
+- The legend (the "?" and the pictures of the controls) and the help panel are placed under the docked bar from its measured height (`--mod-vrmakerspace-barheight`, set by `guide-lazy.js`); the bar takes two rows on a phone and covered them.
+- The More sheet's grid uses the full width (the 4rem right padding is now 3.5rem at the bottom, so the last row scrolls clear of a floating corner button); its "more below" fade stays at the sheet's bottom edge.
 - The four tutorial services require `mod/vrmakerspace:make` as well as `:view` (`ask_tutor`, `tutor_speak`, `tutor_transcribe`, `save_tutorial_progress`; `db/services.php` lists both).
 - `PARAM_RAW` external values: each remaining one states its reason; MIME types are `PARAM_TEXT` and display names `PARAM_NOTAGS`.
 - The activity page's teacher list (`view_helper::all_pieces()`) and the grading page read the newest versions (`session_manager::latest_snapshots()`), the shares (`contribution_manager::summaries()`), the names (`view_helper::prefetch_names()`) and the group members in a fixed number of queries.

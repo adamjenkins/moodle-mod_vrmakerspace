@@ -4,6 +4,7 @@
 
 - Moodle 5.3 only: Moodle 5.2 is no longer supported. VR room 0.2.1 or later is needed.
 - On a phone, the More sheet takes about a third of the screen and scrolls, so most of the piece stays in view.
+- On a phone, the pictures of the controls and the help button sit under the top bar, no longer half hidden behind it, and the More sheet uses the whole width.
 - The studio's JavaScript loads only on the pages that use it, no longer on every page of the site.
 - Fixes from the release pre-flight:
   - only students who make a piece may use the tutor and its speech services;
