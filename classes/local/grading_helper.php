@@ -38,12 +38,27 @@ final class grading_helper {
      * @return array sessionid => ['session' => \stdClass, 'userids' => int[]] (a user under one piece only)
      */
     public static function gradable(\stdClass $vrmakerspace, $cm, \context_module $context): array {
+        global $DB;
         $seen = [];
         $result = [];
-        foreach (view_helper::visible_sessions($vrmakerspace, $cm, $context) as $session) {
+        $sessions = view_helper::visible_sessions($vrmakerspace, $cm, $context);
+        // The members of every group piece who may work on it, in two queries for the whole page.
+        $groupids = array_values(array_filter(array_map(fn($session) => (int)$session->groupid, $sessions)));
+        $members = [];
+        if ($groupids) {
+            $makers = get_enrolled_users($context, 'mod/vrmakerspace:make', 0, 'u.id', 'u.id ASC');
+            [$insql, $params] = $DB->get_in_or_equal($groupids);
+            $rows = $DB->get_recordset_select('groups_members', "groupid $insql", $params, 'userid ASC', 'id, groupid, userid');
+            foreach ($rows as $row) {
+                if (isset($makers[$row->userid])) {
+                    $members[(int)$row->groupid][] = (int)$row->userid;
+                }
+            }
+            $rows->close();
+        }
+        foreach ($sessions as $session) {
             if ((int)$session->groupid) {
-                $users = get_enrolled_users($context, 'mod/vrmakerspace:make', (int)$session->groupid, 'u.id', 'u.id ASC');
-                $userids = array_map('intval', array_keys($users));
+                $userids = $members[(int)$session->groupid] ?? [];
             } else {
                 $userids = [(int)$session->userid];
             }
@@ -158,10 +173,16 @@ final class grading_helper {
         $tracked = !empty($vrmakerspace->trackcontributions) && session_manager::is_group_work($vrmakerspace);
         $canmanage = has_capability('mod/vrmakerspace:managesessions', $context);
 
+        $sessions = array_map(fn($item) => $item['session'], $gradable);
+        $latests = session_manager::latest_snapshots(array_keys($gradable));
+        $summaries = $tracked ? contribution_manager::summaries(array_keys($gradable)) : [];
+        $userids = array_merge([], ...array_values(array_map(fn($item) => $item['userids'], $gradable)));
+        view_helper::prefetch_names($sessions, $summaries, $context, $names, $userids);
+
         $sculptures = [];
         foreach ($gradable as $sessionid => $item) {
             $session = $item['session'];
-            $latest = session_manager::get_latest_snapshot((int)$sessionid);
+            $latest = $latests[(int)$sessionid] ?? null;
             $members = [];
             foreach ($item['userids'] as $userid) {
                 $name = view_helper::user_name($userid, $context, $names);
@@ -185,7 +206,9 @@ final class grading_helper {
                     'haserror' => isset($errors[$userid]),
                 ];
             }
-            $contributions = $tracked ? view_helper::contribution_rows((int)$sessionid, $context, $names) : [];
+            $contributions = $tracked
+                ? view_helper::contribution_rows((int)$sessionid, $context, $names, $summaries[(int)$sessionid] ?? [])
+                : [];
             $owner = view_helper::owner_name($session, $context, $names);
             $managelinks = $canmanage ? view_helper::manage_links($session, $context, 'grade') : [];
             $quickviewtitle = $latest ? get_string('quickviewtitle', 'vrmakerspace', [

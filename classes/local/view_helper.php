@@ -47,6 +47,55 @@ class view_helper {
     }
 
     /**
+     * Look up, in one query each, the names a list of pieces shows: the owners' and the members' with a share, and the
+     * groups'. user_name() and owner_name() then find them in $names.
+     *
+     * @param \stdClass[] $sessions vrmakerspace_sessions rows
+     * @param array $summaries session id => contribution_manager::summary(), for the members with a share
+     * @param \context_module $context the activity context
+     * @param array $names user id => full name, and 'g' . group id => group name; filled here
+     * @param int[] $more other users the page names
+     */
+    public static function prefetch_names(
+        array $sessions,
+        array $summaries,
+        \context_module $context,
+        array &$names,
+        array $more = []
+    ): void {
+        global $DB;
+        $userids = $more;
+        $groupids = [];
+        foreach ($sessions as $session) {
+            if ((int)$session->groupid) {
+                $groupids[] = (int)$session->groupid;
+            } else {
+                $userids[] = (int)$session->userid;
+            }
+        }
+        foreach ($summaries as $summary) {
+            foreach ($summary as $item) {
+                $userids[] = (int)$item['userid'];
+            }
+        }
+        $userids = array_values(array_diff(array_unique(array_map('intval', $userids)), array_keys($names)));
+        if ($userids) {
+            $users = $DB->get_records_list('user', 'id', $userids);
+            $viewfullnames = has_capability('moodle/site:viewfullnames', $context);
+            foreach ($userids as $userid) {
+                $names[$userid] = isset($users[$userid]) ? fullname($users[$userid], $viewfullnames) : '';
+            }
+        }
+        $groupids = array_values(array_unique($groupids));
+        if ($groupids) {
+            $groups = $DB->get_records_list('groups', 'id', $groupids, '', 'id, name');
+            foreach ($groupids as $groupid) {
+                $names['g' . $groupid] = isset($groups[$groupid]) ? $groups[$groupid]->name : '';
+            }
+        }
+    }
+
+    /**
      * A user's full name, looked up once per page.
      *
      * @param int $userid the user
@@ -68,14 +117,16 @@ class view_helper {
      *
      * @param \stdClass $session the session row
      * @param \context_module $context the activity context
-     * @param array $names user id => full name, filled as users are looked up
+     * @param array $names user id => full name, filled as users are looked up (and 'g' . group id => the group's name)
      * @return string plain text
      */
     public static function owner_name(\stdClass $session, \context_module $context, array &$names): string {
         if ((int)$session->groupid) {
+            $key = 'g' . (int)$session->groupid;
+            $name = array_key_exists($key, $names) ? $names[$key] : groups_get_group_name((int)$session->groupid);
             // Plain text for Mustache to escape: format_string() escapes "&", which would show doubled.
             return html_entity_decode(
-                format_string((string)groups_get_group_name((int)$session->groupid), true, ['context' => $context]),
+                format_string((string)$name, true, ['context' => $context]),
                 ENT_QUOTES | ENT_HTML5,
                 'UTF-8'
             );
@@ -155,11 +206,17 @@ class view_helper {
         $tutorialprogress = $istutorial ? tutorial::get_all_progress((int)$vrmakerspace->id) : [];
         $methods = session_manager::methods($vrmakerspace);
         $modelfirst = tutorial::model_first($vrmakerspace);
-        foreach (self::visible_sessions($vrmakerspace, $cm, $context) as $session) {
-            $latest = session_manager::get_latest_snapshot((int)$session->id);
+        $sessions = self::visible_sessions($vrmakerspace, $cm, $context);
+        $ids = array_keys($sessions);
+        $latests = session_manager::latest_snapshots($ids);
+        $summaries = $tracked ? contribution_manager::summaries($ids) : [];
+        self::prefetch_names($sessions, $summaries, $context, $names);
+        foreach ($sessions as $session) {
+            $latest = $latests[(int)$session->id] ?? null;
             $contributions = [];
             if ($tracked) {
-                foreach (self::contribution_rows((int)$session->id, $context, $names) as $row) {
+                $summary = $summaries[(int)$session->id] ?? [];
+                foreach (self::contribution_rows((int)$session->id, $context, $names, $summary) as $row) {
                     $a = ['name' => $row['name'], 'share' => $row['share']];
                     $contributions[] = get_string('contributionof', 'vrmakerspace', $a);
                 }
@@ -185,11 +242,17 @@ class view_helper {
      * @param int $sessionid the session id
      * @param \context_module $context the activity context
      * @param array $names user id => full name, filled as users are looked up
+     * @param array|null $summary contribution_manager::summary() of the piece when already known
      * @return array list of ['userid', 'name', 'ops', 'share' (formatted percentage), 'added', 'removed']
      */
-    public static function contribution_rows(int $sessionid, \context_module $context, array &$names): array {
+    public static function contribution_rows(
+        int $sessionid,
+        \context_module $context,
+        array &$names,
+        ?array $summary = null
+    ): array {
         $rows = [];
-        foreach (contribution_manager::summary($sessionid) as $item) {
+        foreach ($summary ?? contribution_manager::summary($sessionid) as $item) {
             $rows[] = [
                 'userid' => $item['userid'],
                 'name' => self::user_name($item['userid'], $context, $names),

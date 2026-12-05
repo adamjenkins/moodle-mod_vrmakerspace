@@ -212,4 +212,54 @@ final class grading_helper_test extends \advanced_testcase {
 
         $this->assertSame([(int)$visible->id], array_keys(grading_helper::gradable($vrmakerspace, $cm, $context)));
     }
+
+    /**
+     * The activity page's list of pieces and the grading page make the same number of queries for many pieces as for
+     * few (no query per piece), in individual and in group work.
+     */
+    public function test_queries_do_not_grow_with_pieces(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course(['summary' => '']);
+        $individual = $gen->create_module('vrmakerspace', ['course' => $course->id, 'grade' => 20, 'tutorial' => 1]);
+        $group = $gen->create_module('vrmakerspace', ['course' => $course->id, 'grade' => 20,
+            'workmode' => session_manager::MODE_GROUP, 'trackcontributions' => 1]);
+        $teacher = $gen->create_and_enrol($course, 'editingteacher');
+        $maker = $gen->get_plugin_generator('mod_vrmakerspace');
+        $add = function (int $count) use ($gen, $course, $individual, $group, $maker): void {
+            for ($n = 0; $n < $count; $n++) {
+                $student = $gen->create_and_enrol($course, 'student');
+                $own = $maker->create_session(['vrmakerspaceid' => $individual->id, 'userid' => $student->id]);
+                $maker->create_snapshot($own, (int)$student->id);
+                $team = $gen->create_group(['courseid' => $course->id]);
+                $gen->create_group_member(['groupid' => $team->id, 'userid' => $student->id]);
+                $piece = $maker->create_session(['vrmakerspaceid' => $group->id, 'groupid' => $team->id]);
+                $maker->create_snapshot($piece, (int)$student->id);
+                $maker->create_contribution($piece, (int)$student->id, 5, 100.0, 10.0);
+            }
+        };
+        $reads = function () use ($DB, $course, $individual, $group): array {
+            $counts = [];
+            foreach ([$individual, $group] as $vrmakerspace) {
+                $cm = get_fast_modinfo($course)->get_cm($vrmakerspace->cmid);
+                $context = \context_module::instance($cm->id);
+                $names = [];
+                $before = $DB->perf_get_reads();
+                view_helper::all_pieces($vrmakerspace, $cm, $context, true, $names);
+                $counts[] = $DB->perf_get_reads() - $before;
+                $before = $DB->perf_get_reads();
+                grading_helper::template_data($vrmakerspace, $context, grading_helper::gradable($vrmakerspace, $cm, $context));
+                $counts[] = $DB->perf_get_reads() - $before;
+            }
+            return $counts;
+        };
+        $this->setUser($teacher);
+        $add(2);
+        $reads();
+        $few = $reads();
+        $add(5);
+        $reads();
+        $this->assertSame($few, $reads());
+    }
 }

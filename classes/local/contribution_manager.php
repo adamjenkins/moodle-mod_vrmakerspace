@@ -118,8 +118,39 @@ final class contribution_manager {
      *     'share' => float (0..100)]
      */
     public static function summary(int $sessionid): array {
+        return self::summaries([$sessionid])[$sessionid] ?? [];
+    }
+
+    /**
+     * summary() of several pieces, in one query.
+     *
+     * @param int[] $sessionids the session ids
+     * @return array session id => what summary() gives (pieces with no shares are missing)
+     */
+    public static function summaries(array $sessionids): array {
         global $DB;
-        $rows = $DB->get_records('vrmakerspace_contrib', ['sessionid' => $sessionid], 'id ASC');
+        if (!$sessionids) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal(array_map('intval', $sessionids));
+        $bysession = [];
+        foreach ($DB->get_records_select('vrmakerspace_contrib', "sessionid $insql", $params, 'id ASC') as $row) {
+            $bysession[(int)$row->sessionid][] = $row;
+        }
+        $result = [];
+        foreach ($bysession as $sessionid => $rows) {
+            $result[$sessionid] = self::summary_of($rows);
+        }
+        return $result;
+    }
+
+    /**
+     * The shares of one piece's contribution rows.
+     *
+     * @param \stdClass[] $rows vrmakerspace_contrib rows of one piece
+     * @return array see summary()
+     */
+    private static function summary_of(array $rows): array {
         $totalvolume = 0.0;
         $totalops = 0;
         foreach ($rows as $row) {
