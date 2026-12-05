@@ -71,7 +71,7 @@ if ((int)$vrmakerspace->grade > 0 && optional_param('savegrades', false, PARAM_B
     \core\notification::error(get_string('gradesnotallsaved', 'vrmakerspace', count($errors)));
 }
 
-$PAGE->requires->js_call_amd('mod_vrmakerspace/quickview', 'init', [studio_helper::worker_url()->out(false)]);
+$PAGE->requires->js_call_amd('mod_vrmakerspace/quickview-lazy', 'init', [studio_helper::worker_url()->out(false)]);
 
 echo $OUTPUT->header();
 echo $OUTPUT->heading(get_string('grading', 'vrmakerspace'), 3);

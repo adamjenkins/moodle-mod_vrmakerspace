@@ -31,7 +31,7 @@
  * Copied from mod_talkwithai/speech/servertts (same author), renamed, and
  * reduced to loudness lip sync.
  *
- * @module     mod_vrmakerspace/speech/servertts
+ * @module     mod_vrmakerspace/speech/servertts-lazy
  * @copyright  2023 pixiv Inc.
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later

@@ -24,13 +24,13 @@
  * nothing on the main thread. The bounding sphere of a chunk is fixed by its place in the grid,
  * so it is never recomputed.
  *
- * @module     mod_vrmakerspace/engineclient
+ * @module     mod_vrmakerspace/engineclient-lazy
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 import Log from 'core/log';
-import {createPolyView} from 'mod_vrmakerspace/polyview';
+import {createPolyView} from 'mod_vrmakerspace/polyview-lazy';
 
 /** Cells per chunk edge (contract §2). */
 const CHUNK = 16;

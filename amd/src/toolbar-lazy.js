@@ -25,13 +25,13 @@
  * The toolbar only binds to the markup the template rendered; every label comes from the template
  * or from the strings the studio loaded.
  *
- * @module     mod_vrmakerspace/toolbar
+ * @module     mod_vrmakerspace/toolbar-lazy
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 import Log from 'core/log';
-import {segmentsLabelKey} from 'mod_vrmakerspace/guide';
+import {segmentsLabelKey} from 'mod_vrmakerspace/guide-lazy';
 
 /**
  * Find one element of the studio by its data-region.
@@ -267,7 +267,7 @@ export const createToolbar = (root, options) => {
     };
 
     root.addEventListener('click', onClick);
-    // On the root, not the toolbar: on a phone the tools move into the tray over the 3D view (mod_vrmakerspace/guide).
+    // On the root, not the toolbar: on a phone the tools move into the tray over the 3D view (mod_vrmakerspace/guide-lazy).
     root.addEventListener('input', onInput);
 
     /** Show the modelling tools' state: select mode, tool, axis lock and segments. */

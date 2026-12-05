@@ -61,7 +61,7 @@ $config = studio_helper::config($vrmakerspace, $context, $USER, $resolved);
 $guide = studio_helper::guide_context($vrmakerspace, $context, $USER, $resolved, $config);
 $config['waitingtext'] = $guide['waitingtext'];
 
-$PAGE->requires->js_call_amd('mod_vrmakerspace/studio', 'init', [$config]);
+$PAGE->requires->js_call_amd('mod_vrmakerspace/studio-lazy', 'init', [$config]);
 
 echo $OUTPUT->header();
 echo $OUTPUT->render_from_template('mod_vrmakerspace/studio', [

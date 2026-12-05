@@ -25,13 +25,13 @@
  * Copied from mod_talkwithai/speech/serverstt (same author), renamed, and
  * turned from turn-taking by the voice activity detector into push to talk.
  *
- * @module     mod_vrmakerspace/speech/serverstt
+ * @module     mod_vrmakerspace/speech/serverstt-lazy
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 import Ajax from 'core/ajax';
-import {WavRecorder} from 'mod_vrmakerspace/speech/wavrecorder';
+import {WavRecorder} from 'mod_vrmakerspace/speech/wavrecorder-lazy';
 
 /** Longest question recorded, in ms (speech models take clips of up to 30 s; the server's limit too). */
 const MAXLENGTH = 30000;

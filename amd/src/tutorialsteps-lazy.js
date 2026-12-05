@@ -23,11 +23,11 @@
  * same keys in the same order and decides which apply; this list only says how each one runs.
  *
  * It also lists the strings the tour, the tutor and its voice load, and builds the word lists that
- * mod_vrmakerspace/tutormatch matches a question against (demoWords()).
+ * mod_vrmakerspace/tutormatch-lazy matches a question against (demoWords()).
  *
  * No Moodle or three.js imports, so it can be tested in Node.
  *
- * @module     mod_vrmakerspace/tutorialsteps
+ * @module     mod_vrmakerspace/tutorialsteps-lazy
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
@@ -321,10 +321,10 @@ export const UI_STRING_KEYS = Object.freeze(['tutorial_notnow', 'tutorial_offer_
     'tutorial_askplaceholder', 'tutorial_thinking', 'tutorial_askfailed', 'tutorial_saved', 'tutorial_reopen',
     'tutorial_showmefailed', 'tutorial_offline']);
 
-/** The tutor's strings (mod_vrmakerspace/tutor). */
+/** The tutor's strings (mod_vrmakerspace/tutor-lazy). */
 export const TUTOR_STRING_KEYS = Object.freeze(['tutor_name', 'tutor_demofailed', 'tutor_demonomesh', 'tutor_watch']);
 
-/** The strings of talking to the tutor and asking it (mod_vrmakerspace/tutorial, mod_vrmakerspace/tutorvoice). */
+/** The strings of talking to the tutor and asking it (mod_vrmakerspace/tutorial-lazy, mod_vrmakerspace/tutorvoice-lazy). */
 export const VOICE_STRING_KEYS = Object.freeze(['tutorvoice_talk', 'tutorvoice_talkhint', 'tutorvoice_stop',
     'tutorvoice_listening', 'tutorvoice_listeningvr', 'tutorvoice_heard', 'tutorvoice_nothingheard',
     'tutorvoice_nothingheardvr', 'tutorvoice_micdenied',
@@ -405,7 +405,7 @@ export const stringKeys = () => {
 };
 
 /**
- * The word lists for mod_vrmakerspace/tutormatch: for each demonstration whose step is in the tour, its visible
+ * The word lists for mod_vrmakerspace/tutormatch-lazy: for each demonstration whose step is in the tour, its visible
  * names and its synonyms, from the strings.
  *
  * @param {Object[]} steps The tour's steps (stepsFor()).

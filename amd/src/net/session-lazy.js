@@ -18,12 +18,12 @@
  *
  * Modes:
  * - solo: one person; this client sequences its own ops.
- * - pair: two people over a direct WebRTC connection (mod_vrmakerspace/net/pairtransport), no server
+ * - pair: two people over a direct WebRTC connection (mod_vrmakerspace/net/pairtransport-lazy), no server
  *   of its own. The host sequences: its own ops like solo, the guest's ops with the guest's author
  *   id (from Moodle's peer list, never from the guest) and the next sequence number, and sends
  *   every confirmed op to the guest. A new connection starts with the host's confirmed state.
  *   When the host goes away, Moodle makes the guest the host and its pending ops are promoted.
- * - companion: up to eight people through vrroom-sync (mod_vrmakerspace/net/companiontransport),
+ * - companion: up to eight people through vrroom-sync (mod_vrmakerspace/net/companiontransport-lazy),
  *   which sequences every op; the author of an op is the peer id of the frame. Late joiners load
  *   the latest saved version and ask for the ops after it (replay); a gap in the server's ring is
  *   filled by asking the leader to save, then loading that version. Falls back to pair when the
@@ -31,7 +31,7 @@
  * - view: read-only, a given version, no network.
  *
  * Every client applies the confirmed ops in sequence order, so all converge. An incoming op is
- * parsed with a size limit, rebuilt from its known keys (mod_vrmakerspace/net/opwire), its author is
+ * parsed with a size limit, rebuilt from its known keys (mod_vrmakerspace/net/opwire-lazy), its author is
  * set from the transport's identity of the sender, then it goes to the engine; the engine's own
  * checks (ops.cleanOp) run in the worker. Mesh ops travel like clay ops, and the state transfers
  * carry the mesh and the selections, because both are in the snapshot.
@@ -56,7 +56,7 @@
  * - meshrefused {op, reason}: the engine's event passed on: an own mesh op changed nothing. It can
  *            come again for the same op when a state load puts our unconfirmed ops back on top.
  *
- * @module     mod_vrmakerspace/net/session
+ * @module     mod_vrmakerspace/net/session-lazy
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
@@ -65,10 +65,10 @@ import Ajax from 'core/ajax';
 import Log from 'core/log';
 import {getStrings} from 'core/str';
 import {encode, decode} from 'vrroomruntime_builtin/live/codec';
-import {Emitter} from 'mod_vrmakerspace/net/emitter';
-import {createPairTransport} from 'mod_vrmakerspace/net/pairtransport';
-import {createCompanionTransport} from 'mod_vrmakerspace/net/companiontransport';
-import {MAX_INDEX, MAX_OP_TEXT, fitsWire, isVec3, parseOp, rebuildOp} from 'mod_vrmakerspace/net/opwire';
+import {Emitter} from 'mod_vrmakerspace/net/emitter-lazy';
+import {createPairTransport} from 'mod_vrmakerspace/net/pairtransport-lazy';
+import {createCompanionTransport} from 'mod_vrmakerspace/net/companiontransport-lazy';
+import {MAX_INDEX, MAX_OP_TEXT, fitsWire, isVec3, parseOp, rebuildOp} from 'mod_vrmakerspace/net/opwire-lazy';
 
 /** Grid size and voxel size of every sculpture (contract §2). */
 const DIMS = 128;
@@ -156,7 +156,7 @@ const STATUS_KEYS = Object.freeze({
 });
 
 /** Prefix of debug log lines. */
-const LOGPREFIX = 'mod_vrmakerspace/net/session: ';
+const LOGPREFIX = 'mod_vrmakerspace/net/session-lazy: ';
 
 /**
  * Turn a web-service rejection into an Error carrying an errorcode.

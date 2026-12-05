@@ -14,9 +14,9 @@
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
- * Tests of the AI-free question matching (mod_vrmakerspace/tutormatch): normalising and stemming, phrase and demo
+ * Tests of the AI-free question matching (mod_vrmakerspace/tutormatch-lazy): normalising and stemming, phrase and demo
  * scores, the method preference, and real questions against the word lists built from the English language file
- * (mod_vrmakerspace/tutorialsteps demoWords()).
+ * (mod_vrmakerspace/tutorialsteps-lazy demoWords()).
  *
  * Run from the repository root: node --test tests/js/tutormatch.test.mjs
  *
@@ -30,8 +30,8 @@ import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {dirname, join} from 'node:path';
 import {match, nearlySame, normalise, phraseScore, prepare, rank, splitList, stem, words, THRESHOLD}
-    from '../../amd/src/tutormatch.js';
-import {DEMO_NAMES, DEMO_NAME_KEYS, STEP_KEYS, demoWords, demoWordsKey, stepsFor} from '../../amd/src/tutorialsteps.js';
+    from '../../amd/src/tutormatch-lazy.js';
+import {DEMO_NAMES, DEMO_NAME_KEYS, STEP_KEYS, demoWords, demoWordsKey, stepsFor} from '../../amd/src/tutorialsteps-lazy.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 

@@ -33,7 +33,7 @@
  * Copied from mod_talkwithai/speech/browsertts (same author), renamed, and
  * reduced to a babble lip sync.
  *
- * @module     mod_vrmakerspace/speech/browsertts
+ * @module     mod_vrmakerspace/speech/browsertts-lazy
  * @copyright  2021 Jan Küster
  * @copyright  2025 AI Course Assistant
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>

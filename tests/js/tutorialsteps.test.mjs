@@ -14,7 +14,7 @@
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
- * Tests of the tour's order and its offers of the other way of making (mod_vrmakerspace/tutorialsteps stepsFor(),
+ * Tests of the tour's order and its offers of the other way of making (mod_vrmakerspace/tutorialsteps-lazy stepsFor(),
  * offerAt(), offersIn()), with the orders classes/local/tutorial.php applicable_steps() gives.
  *
  * Run from the repository root: node --test tests/js/tutorialsteps.test.mjs
@@ -25,7 +25,7 @@
 
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {STEP_KEYS, STEPS, offerAt, offersIn, stepsFor} from '../../amd/src/tutorialsteps.js';
+import {STEP_KEYS, STEPS, offerAt, offersIn, stepsFor} from '../../amd/src/tutorialsteps-lazy.js';
 
 const keysOf = (steps) => steps.map((step) => step.key);
 const chapterKeys = (chapter) => STEPS.filter((step) => step.chapter === chapter && step.applies !== 'SM')

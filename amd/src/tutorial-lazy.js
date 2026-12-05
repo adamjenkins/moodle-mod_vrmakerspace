@@ -15,18 +15,18 @@
 
 /**
  * The guided tour of the studio in tutorial mode (TUTORIAL-CONTRACT.md §3 and §4): a bubble like a user tour's
- * (templates/tutorial_bubble.mustache) that goes through the steps of mod_vrmakerspace/tutorialsteps, marks the
+ * (templates/tutorial_bubble.mustache) that goes through the steps of mod_vrmakerspace/tutorialsteps-lazy, marks the
  * control a step is about with a ring, has the tutor point at the piece or show the step (Show me), waits for the
  * student to do what an action step asks, and saves the progress (steps done and skipped, the last step) through
  * mod_vrmakerspace_save_tutorial_progress.
  *
  * The student can ask the tutor how to do something (TUTORIAL-VOICE-CONTRACT.md §6 and §7), typed or spoken: with
  * the tutor (AI) on, through mod_vrmakerspace_ask_tutor (after accepting the site's AI policy), whose answer can
- * name a demonstration; with it off, mod_vrmakerspace/tutormatch finds the demonstration in the browser from the
+ * name a demonstration; with it off, mod_vrmakerspace/tutormatch-lazy finds the demonstration in the browser from the
  * names of the tools and their synonyms, and the tutor answers with that step's text ("I can show you these" when
  * nothing matches). Either way the tutor then shows it on the practice piece, starting when its voice starts. Push to
  * talk: holding the Talk button (or Space in the bubble, or the VR talk button, through talk()) records, letting go sends;
- * a short tap listens until the student pauses. The voice (mod_vrmakerspace/tutorvoice) comes from where the tutor
+ * a short tap listens until the student pauses. The voice (mod_vrmakerspace/tutorvoice-lazy) comes from where the tutor
  * is, its mouth follows it, and with Read aloud on the tutor also reads each step (say()).
  *
  * The bubble is not modal: the studio keeps working, its keyboard shortcuts included, and the bubble's own key
@@ -35,7 +35,7 @@
  * message panel; information steps go on by themselves after a while, action steps once they are done, and the
  * steps about desktop controls are passed over.
  *
- * @module     mod_vrmakerspace/tutorial
+ * @module     mod_vrmakerspace/tutorial-lazy
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
@@ -45,10 +45,10 @@ import Log from 'core/log';
 import Pending from 'core/pending';
 import Templates from 'core/templates';
 import Policy from 'core_ai/policy';
-import {demoWords, offerAt, offersIn, opCount, stepsFor} from 'mod_vrmakerspace/tutorialsteps';
-import {match as matchDemo} from 'mod_vrmakerspace/tutormatch';
-import {createTutorVoice} from 'mod_vrmakerspace/tutorvoice';
-import {reveal as revealAboveBar, startBelowTopBar} from 'mod_vrmakerspace/bottombar';
+import {demoWords, offerAt, offersIn, opCount, stepsFor} from 'mod_vrmakerspace/tutorialsteps-lazy';
+import {match as matchDemo} from 'mod_vrmakerspace/tutormatch-lazy';
+import {createTutorVoice} from 'mod_vrmakerspace/tutorvoice-lazy';
+import {reveal as revealAboveBar, startBelowTopBar} from 'mod_vrmakerspace/bottombar-lazy';
 
 /** How often the current step's condition and the bubble's position are checked (s). */
 const CHECK_INTERVAL = 0.1;
@@ -302,7 +302,7 @@ export const createTutorial = (options) => {
     const toolbar = options.toolbar || null;
     const cmid = Number(options.cmid) || 0;
     const steps = stepsFor(config.steps);
-    /** The steps that offer the other way of making (mod_vrmakerspace/tutorialsteps offersIn()). */
+    /** The steps that offer the other way of making (mod_vrmakerspace/tutorialsteps-lazy offersIn()). */
     const offers = offersIn(steps);
     /** The method and the student's Turn into clay count when last looked at, to see a change of way of making. */
     let seen = null;
@@ -336,7 +336,7 @@ export const createTutorial = (options) => {
     const voiceconfig = config.voice || {};
     const haslisten = Array.isArray(voiceconfig.listen) && voiceconfig.listen.length > 0;
     const hasspeak = Array.isArray(voiceconfig.speak) && voiceconfig.speak.length > 0;
-    /** @type {Object|null} the tutor's ears and voice (mod_vrmakerspace/tutorvoice), when the activity has them */
+    /** @type {Object|null} the tutor's ears and voice (mod_vrmakerspace/tutorvoice-lazy), when the activity has them */
     let voice = null;
     if (haslisten || hasspeak) {
         try {
@@ -479,7 +479,7 @@ export const createTutorial = (options) => {
         if (element && target.closest) {
             element = element.closest(target.closest) || element;
         }
-        // The studio starts with its basic tools (mod_vrmakerspace/guide): a step about a tool behind More shows them all,
+        // The studio starts with its basic tools (mod_vrmakerspace/guide-lazy): a step about a tool behind More shows them all,
         // and the next step about a basic tool goes back to the basic ones, so the bar stays small over the piece.
         const behindmore = !!element && !!element.closest('[data-advanced], [data-region="brush"]');
         if (element && !isShown(element) && root.classList.contains('mod_vrmakerspace-basic') && behindmore) {
@@ -572,7 +572,7 @@ export const createTutorial = (options) => {
     };
 
     /**
-     * The bottom of the bar of tools docked over the 3D view (mod_vrmakerspace/guide), 0 when it is not docked.
+     * The bottom of the bar of tools docked over the 3D view (mod_vrmakerspace/guide-lazy), 0 when it is not docked.
      *
      * @returns {number} Viewport y (px).
      */
@@ -1058,7 +1058,7 @@ export const createTutorial = (options) => {
         }
         busy = true;
         refreshButtons();
-        const pending = new Pending('mod_vrmakerspace/tutorial:demo');
+        const pending = new Pending('mod_vrmakerspace/tutorial-lazy:demo');
         // The demo resolves true (shown) or false (not possible here, or called off); it never rejects and shows its
         // own message when it cannot be done.
         return new Promise((resolve) => resolve(tutor.demo(name, options.context || {}))).catch((error) => {
@@ -1225,7 +1225,7 @@ export const createTutorial = (options) => {
     const knownDemo = (name) => (name && steps.some((step) => step.demo === String(name)) ? String(name) : '');
 
     /**
-     * The demonstration a question is about, found in the browser (mod_vrmakerspace/tutormatch).
+     * The demonstration a question is about, found in the browser (mod_vrmakerspace/tutormatch-lazy).
      *
      * @param {string} question The question.
      * @returns {{demo: string, step: string}|null}
@@ -1374,7 +1374,7 @@ export const createTutorial = (options) => {
         refreshButtons();
         tutorCall('setThinking', true);
         tell(str('tutorial_thinking'), true);
-        const pending = new Pending('mod_vrmakerspace/tutorial:ask');
+        const pending = new Pending('mod_vrmakerspace/tutorial-lazy:ask');
         const answered = aiready ? askAi(question) : Promise.resolve().then(() => answerLocally(question));
         return answered.catch((error) => {
             Log.debug(error);
@@ -1884,7 +1884,7 @@ export const createTutorial = (options) => {
         if (disposed || !steps.length) {
             return Promise.resolve(null);
         }
-        const pending = new Pending('mod_vrmakerspace/tutorial:open');
+        const pending = new Pending('mod_vrmakerspace/tutorial-lazy:open');
         return render().then(() => {
             if (disposed || opened) {
                 return null;

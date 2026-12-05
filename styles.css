@@ -609,7 +609,7 @@
 
     /* With More, the tray becomes a sheet: every tool group and the File group, wrapping, scrolling up and down. */
     .mod_vrmakerspace-studio.mod_vrmakerspace-phone:not(.mod_vrmakerspace-basic) .mod_vrmakerspace-tray {
-        max-height: 48%;
+        max-height: min(33vh, 40%);
         overflow-y: auto;
         border-top: 1px solid var(--bs-border-color, #dee2e6);
         border-radius: 0.75rem 0.75rem 0 0;
@@ -1276,9 +1276,11 @@
     }
 
     /* The More sheet: an even grid of tiles, four to a row, each group's name above it, Add shape in its group; it
-       keeps clear of the site's floating accessibility button on the right and scrolls on its own. */
+       keeps clear of the site's floating accessibility button on the right and scrolls on its own. It takes about a
+       third of the screen, and never more than two fifths of the 3D view, so most of the piece stays in sight (owner,
+       2026-12-05). */
     .mod_vrmakerspace-studio.mod_vrmakerspace-phone:not(.mod_vrmakerspace-basic) .mod_vrmakerspace-tray {
-        max-height: 55%;
+        max-height: min(33vh, 40%);
         padding-right: 4rem;
     }
 

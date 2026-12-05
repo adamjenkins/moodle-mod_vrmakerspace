@@ -17,8 +17,8 @@
  * The tutor's demonstrations: "Show me" does the real action on the practice piece, slowly enough to watch.
  *
  * Each demo works through the same calls the mouse and VR input make: tools.begin, move and end with
- * sculpture-local points for the clay tools (as mod_vrmakerspace/desktopinput does), and the mesh tools'
- * selectHit, addShape, setAction, begin, move and end (as mod_vrmakerspace/modelinput does). So what a
+ * sculpture-local points for the clay tools (as mod_vrmakerspace/desktopinput-lazy does), and the mesh tools'
+ * selectHit, addShape, setAction, begin, move and end (as mod_vrmakerspace/modelinput-lazy does). So what a
  * demo does is an ordinary stroke of the student's own: everyone in the room sees it, and Undo takes it
  * back. A brush stroke follows a path over the clay, found by casting rays at the piece from the
  * viewer's side before the stroke starts (so Add does not climb its own clay); the mesh demos work on
@@ -33,7 +33,7 @@
  * No Moodle or three.js imports (three.js comes in as ctx.THREE), so the helpers and the demos run
  * in Node: tests/js/tutordemos.test.mjs.
  *
- * @module     mod_vrmakerspace/tutordemos
+ * @module     mod_vrmakerspace/tutordemos-lazy
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */

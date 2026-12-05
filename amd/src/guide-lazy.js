@@ -33,7 +33,7 @@
  * Every word comes from the template. The choice of fewer or more tools is kept in a cookie: Moodle clears the whole
  * localStorage at every login (core/storage_validation).
  *
- * @module     mod_vrmakerspace/guide
+ * @module     mod_vrmakerspace/guide-lazy
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */

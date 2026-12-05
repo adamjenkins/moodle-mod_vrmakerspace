@@ -27,7 +27,7 @@
  *
  * No Moodle imports, so it can be tested in Node.
  *
- * @module     mod_vrmakerspace/tutormatch
+ * @module     mod_vrmakerspace/tutormatch-lazy
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */

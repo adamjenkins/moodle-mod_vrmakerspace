@@ -26,7 +26,7 @@
  * The colour of a person comes from a hash of their peer id, as vrroom's avatars do it; the name
  * label is drawn on a canvas with fillText (plain text, never HTML).
  *
- * @module     mod_vrmakerspace/presence
+ * @module     mod_vrmakerspace/presence-lazy
  * @copyright  2026 Boban Blagojevic
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later

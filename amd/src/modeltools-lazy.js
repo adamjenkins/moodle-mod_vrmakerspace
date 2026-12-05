@@ -34,7 +34,7 @@
  * No Moodle or three.js imports, so it runs in Node (tests/js/polypick.test.mjs); logging comes in as options.log.
  * ringVerts walks a ring of quads as js/engine/polyops.js does, which is modelled on Blender's bmo_subdivide_edgering.cc.
  *
- * @module     mod_vrmakerspace/modeltools
+ * @module     mod_vrmakerspace/modeltools-lazy
  * @copyright  Blender Authors
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later

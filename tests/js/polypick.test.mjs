@@ -14,8 +14,8 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Tests of the two studio modules that need no browser: picking (mod_vrmakerspace/polypick) and the mesh tools
- * (mod_vrmakerspace/modeltools), the latter against the real mesh document and operators.
+ * Tests of the two studio modules that need no browser: picking (mod_vrmakerspace/polypick-lazy) and the mesh tools
+ * (mod_vrmakerspace/modeltools-lazy), the latter against the real mesh document and operators.
  *
  * Run from the repository root: node --test tests/js/polypick.test.mjs
  *
@@ -25,8 +25,8 @@
 
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {pickNear, pickRay} from '../../amd/src/polypick.js';
-import {createModelTools} from '../../amd/src/modeltools.js';
+import {pickNear, pickRay} from '../../amd/src/polypick-lazy.js';
+import {createModelTools} from '../../amd/src/modeltools-lazy.js';
 import {PolyDoc, renderData} from '../../js/engine/polymesh.js';
 import {addPrimitive} from '../../js/engine/polyprims.js';
 import {applyMeshOp, cleanMeshOp} from '../../js/engine/polyops.js';

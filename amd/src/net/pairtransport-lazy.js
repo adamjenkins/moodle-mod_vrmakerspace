@@ -43,7 +43,7 @@
  * so. Link handling (batched candidates, ICE restart, watchdogs, pagehide leave) follows the
  * built-in mesh transport of vrroomruntime_builtin, which adapts mod_gear's collaborative mode.
  *
- * @module     mod_vrmakerspace/net/pairtransport
+ * @module     mod_vrmakerspace/net/pairtransport-lazy
  * @copyright  2026 Boban Blagojevic
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -52,7 +52,7 @@
 import Ajax from 'core/ajax';
 import Config from 'core/config';
 import Log from 'core/log';
-import {Emitter} from 'mod_vrmakerspace/net/emitter';
+import {Emitter} from 'mod_vrmakerspace/net/emitter-lazy';
 
 /** Web-service request timeout in ms. */
 const REQUEST_TIMEOUT = 10000;
@@ -119,7 +119,7 @@ const CHANNELS = Object.freeze({
 });
 
 /** Prefix of debug log lines. */
-const LOGPREFIX = 'mod_vrmakerspace/net/pairtransport: ';
+const LOGPREFIX = 'mod_vrmakerspace/net/pairtransport-lazy: ';
 
 /**
  * Turn a web-service rejection into an Error carrying an errorcode.

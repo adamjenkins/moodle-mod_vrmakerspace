@@ -28,15 +28,15 @@
  * Keyboard shortcuts (the 'shortcuts' string) work while the focus is anywhere in the studio except
  * in a text field, so typing elsewhere on the page is never taken over.
  *
- * In the Model method (setToolsEnabled(false), mod_vrmakerspace/modelinput takes over the tools) this
+ * In the Model method (setToolsEnabled(false), mod_vrmakerspace/modelinput-lazy takes over the tools) this
  * module keeps the view controls and Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, which cover both methods.
  *
- * @module     mod_vrmakerspace/desktopinput
+ * @module     mod_vrmakerspace/desktopinput-lazy
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import {SHAPE_TOOLS, TOOLS} from 'mod_vrmakerspace/tools';
+import {SHAPE_TOOLS, TOOLS} from 'mod_vrmakerspace/tools-lazy';
 
 /** Twist angle per pixel of sideways drag (rad). */
 const TWIST_PER_PIXEL = 0.01;

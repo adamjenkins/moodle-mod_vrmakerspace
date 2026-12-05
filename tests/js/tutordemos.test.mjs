@@ -14,7 +14,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Tests of the tutor's demonstrations (mod_vrmakerspace/tutordemos): the path and face helpers, a clay demo
+ * Tests of the tutor's demonstrations (mod_vrmakerspace/tutordemos-lazy): the path and face helpers, a clay demo
  * against stand-in tools, and the mesh demos against the real mesh tools and document.
  *
  * Run from the repository root: node --test tests/js/tutordemos.test.mjs
@@ -26,8 +26,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DEMO_NAMES, demo, ease, frontFace, meshTop, pathLengths, pointAlong, rotateAbout, shapeSpot, sideEdge,
-    sweepDirections, topEdge, viewBasis} from '../../amd/src/tutordemos.js';
-import {createModelTools} from '../../amd/src/modeltools.js';
+    sweepDirections, topEdge, viewBasis} from '../../amd/src/tutordemos-lazy.js';
+import {createModelTools} from '../../amd/src/modeltools-lazy.js';
 import {PolyDoc, renderData} from '../../js/engine/polymesh.js';
 import {addPrimitive} from '../../js/engine/polyprims.js';
 import {applyMeshOp, cleanMeshOp} from '../../js/engine/polyops.js';

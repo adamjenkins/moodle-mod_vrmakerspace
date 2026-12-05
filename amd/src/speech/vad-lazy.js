@@ -34,7 +34,7 @@
  *
  * Copied from mod_talkwithai/speech/vad (same author) and renamed.
  *
- * @module     mod_vrmakerspace/speech/vad
+ * @module     mod_vrmakerspace/speech/vad-lazy
  * @copyright  2022 ricky0123
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later

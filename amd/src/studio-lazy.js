@@ -17,7 +17,7 @@
  * The studio page (studio.php, templates/studio.mustache): puts together the 3D view, the engine, the
  * session (on one's own, with a partner or over the companion service), the sculpting and modelling
  * tools, mouse and keyboard input, VR, the presence of the others and the toolbar; in tutorial mode also the
- * guided tour (mod_vrmakerspace/tutorial) and the tutor beside the piece (mod_vrmakerspace/tutor), with the state
+ * guided tour (mod_vrmakerspace/tutorial-lazy) and the tutor beside the piece (mod_vrmakerspace/tutor-lazy), with the state
  * of the studio the tour's steps are checked against.
  *
  * The method (Sculpt or Model) is per person: it chooses which tools act, the activity's `methods`
@@ -26,30 +26,30 @@
  * The WebGL check, the renderer set-up, the resize handling and the THREE.Timer frame loop follow
  * vrroomruntime_builtin/viewer.
  *
- * @module     mod_vrmakerspace/studio
+ * @module     mod_vrmakerspace/studio-lazy
  * @copyright  2026 Boban Blagojevic
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import * as THREE from 'vrroomruntime_builtin/three';
+import * as THREE from 'vrroomruntime_builtin/three-lazy';
 import Log from 'core/log';
 import Pending from 'core/pending';
 import {getString, getStrings} from 'core/str';
-import {createEngineClient} from 'mod_vrmakerspace/engineclient';
-import {createTools} from 'mod_vrmakerspace/tools';
-import {createModelTools} from 'mod_vrmakerspace/modeltools';
-import {attach as attachDesktop} from 'mod_vrmakerspace/desktopinput';
-import {attach as attachModelInput} from 'mod_vrmakerspace/modelinput';
-import {createToolbar} from 'mod_vrmakerspace/toolbar';
-import {createPresence} from 'mod_vrmakerspace/presence';
-import {createXrStudio} from 'mod_vrmakerspace/xrstudio';
-import {createSession} from 'mod_vrmakerspace/net/session';
-import {createTutor} from 'mod_vrmakerspace/tutor';
-import {createTutorial} from 'mod_vrmakerspace/tutorial';
-import {stringKeys as tutorialStringKeys} from 'mod_vrmakerspace/tutorialsteps';
-import {startBelowTopBar, watch as watchBottomBar} from 'mod_vrmakerspace/bottombar';
-import {createGuide} from 'mod_vrmakerspace/guide';
+import {createEngineClient} from 'mod_vrmakerspace/engineclient-lazy';
+import {createTools} from 'mod_vrmakerspace/tools-lazy';
+import {createModelTools} from 'mod_vrmakerspace/modeltools-lazy';
+import {attach as attachDesktop} from 'mod_vrmakerspace/desktopinput-lazy';
+import {attach as attachModelInput} from 'mod_vrmakerspace/modelinput-lazy';
+import {createToolbar} from 'mod_vrmakerspace/toolbar-lazy';
+import {createPresence} from 'mod_vrmakerspace/presence-lazy';
+import {createXrStudio} from 'mod_vrmakerspace/xrstudio-lazy';
+import {createSession} from 'mod_vrmakerspace/net/session-lazy';
+import {createTutor} from 'mod_vrmakerspace/tutor-lazy';
+import {createTutorial} from 'mod_vrmakerspace/tutorial-lazy';
+import {stringKeys as tutorialStringKeys} from 'mod_vrmakerspace/tutorialsteps-lazy';
+import {startBelowTopBar, watch as watchBottomBar} from 'mod_vrmakerspace/bottombar-lazy';
+import {createGuide} from 'mod_vrmakerspace/guide-lazy';
 
 /** Every string of the studio and the modules it hands its strings to (contract §9). */
 const STRING_KEYS = [
@@ -963,9 +963,9 @@ const run = (root, config, strings, extra) => {
     // Tutorial mode: the guided tour and the tutor, for someone who works on the piece, and talking with the tutor
     // (TUTORIAL-VOICE-CONTRACT.md §2, §7): which ways the site and activity have set up.
     const {tutorialon, canlisten, canspeak} = tutorialFlags(config, readonly, extra);
-    /** @type {Object|null} the tutor (mod_vrmakerspace/tutor) */
+    /** @type {Object|null} the tutor (mod_vrmakerspace/tutor-lazy) */
     let tutor = null;
-    /** @type {Object|null} the guided tour (mod_vrmakerspace/tutorial) */
+    /** @type {Object|null} the guided tour (mod_vrmakerspace/tutorial-lazy) */
     let tutorial = null;
     /** @type {AudioContext|null} the tutor's voice's audio, made on the first gesture (browsers want one) */
     let audiocontext = null;
@@ -1951,7 +1951,7 @@ const run = (root, config, strings, extra) => {
             // Push to talk to the tutor, only in tutorial mode with listening set up.
             onTalk: canlisten ? talkToTutor : null,
             onStart: () => {
-                // The page is not measured while the headset shows the studio (mod_vrmakerspace/bottombar).
+                // The page is not measured while the headset shows the studio (mod_vrmakerspace/bottombar-lazy).
                 root.dataset.vrmakerspaceXr = '1';
                 // In the headset the backdrop would be pasted on each eye: a plain colour instead.
                 scene.background = XR_BACKGROUND;
@@ -2009,7 +2009,7 @@ export const init = (config) => {
     root.dataset.vrmakerspaceStarted = '1';
     // Moodle 5.3's activity navigation footer is fixed to the bottom of the window: keep the controls clear of it.
     watchBottomBar(root);
-    const pending = new Pending('mod_vrmakerspace/studio:init');
+    const pending = new Pending('mod_vrmakerspace/studio-lazy:init');
     const strings = {};
     const extra = {};
     // A string that is not part of the contract list must never stop the studio.

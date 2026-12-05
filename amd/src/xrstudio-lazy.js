@@ -28,10 +28,10 @@
  *   the clay along with the tool tip;
  * - hands: an index-thumb pinch (below 1.5 cm) of the right hand sculpts at the index tip, a pinch
  *   of the left hand holds the sculpture, and the right index tip touches the palette;
- * - the wrist palette (mod_vrmakerspace/vrpalette) above the left hand: point the right controller at
+ * - the wrist palette (mod_vrmakerspace/vrpalette-lazy) above the left hand: point the right controller at
  *   it and pull the trigger, or touch it with the right index tip.
  *
- * Controls when modelling (only through mod_vrmakerspace/modeltools), the left hand as above:
+ * Controls when modelling (only through mod_vrmakerspace/modeltools-lazy), the left hand as above:
  * - a small sphere at the tip marks the reach, a dot its centre, and a label above it names the
  *   method, the action and the select mode; what the trigger would pick is drawn in bright green
  *   before it is pulled;
@@ -59,7 +59,7 @@
  * fetch models from a CDN; hands use XRHandModelFactory's 'spheres' profile, which is procedural.
  * The controller set-up follows vrroomruntime_builtin/xrinput (itself after mod_gear's viewer).
  *
- * @module     mod_vrmakerspace/xrstudio
+ * @module     mod_vrmakerspace/xrstudio-lazy
  * @copyright  2026 Boban Blagojevic
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -67,8 +67,8 @@
 
 import Log from 'core/log';
 import {createXr, detect} from 'vrroomruntime_builtin/xr';
-import {pickNear, pickRay} from 'mod_vrmakerspace/polypick';
-import {createPalette, ACTIONS, TOOLS, SIZE_MIN, SIZE_MAX} from 'mod_vrmakerspace/vrpalette';
+import {pickNear, pickRay} from 'mod_vrmakerspace/polypick-lazy';
+import {createPalette, ACTIONS, TOOLS, SIZE_MIN, SIZE_MAX} from 'mod_vrmakerspace/vrpalette-lazy';
 
 /** Distance of the tool tip ahead of the grip (m). */
 const TIP = 0.06;
@@ -272,7 +272,7 @@ const indexOfId = (ids, id) => {
 /**
  * Whether two picks name the same element.
  *
- * @param {Object|null} a A pick of mod_vrmakerspace/polypick.
+ * @param {Object|null} a A pick of mod_vrmakerspace/polypick-lazy.
  * @param {Object|null} b Another.
  * @returns {boolean}
  */
@@ -286,7 +286,7 @@ const sameHit = (a, b) => {
 /**
  * Whether a pick names something in a selection.
  *
- * @param {Object} hit A pick of mod_vrmakerspace/polypick.
+ * @param {Object} hit A pick of mod_vrmakerspace/polypick-lazy.
  * @param {Object|null} selection {md, items}
  * @returns {boolean}
  */
@@ -482,7 +482,7 @@ const createCandidateMark = (THREE, parent) => {
         /**
          * Mark what a pick names.
          *
-         * @param {Object|null} hit A pick of mod_vrmakerspace/polypick.
+         * @param {Object|null} hit A pick of mod_vrmakerspace/polypick-lazy.
          * @param {Object|null} data The render data it came from.
          * @returns {boolean} Whether it is marked: false when nothing was picked or it no longer exists.
          */
@@ -625,10 +625,10 @@ const xrMethods = (options) => {
  *
  * Options: THREE (namespace with XRHandModelFactory), renderer (WebGLRenderer with xr.enabled),
  * scene (no transform of its own), camera, sculptureRoot (Group holding the sculpture),
- * tools (mod_vrmakerspace/tools, ignored when readonly), readonly, strings (the mod_vrmakerspace strings
+ * tools (mod_vrmakerspace/tools-lazy, ignored when readonly), readonly, strings (the mod_vrmakerspace strings
  * by key), onStart() and onEnd() (optional, when a VR session starts and ends).
  *
- * For modelling, optional: model (mod_vrmakerspace/modeltools), engine (the engine client), methods
+ * For modelling, optional: model (mod_vrmakerspace/modeltools-lazy), engine (the engine client), methods
  * (what the activity allows: an array of 'sculpt' and 'model', or 'both', the default, 'sculpt' or
  * 'model'), method ('sculpt' or 'model', the person's method now), onMethod(name) (the person chose a
  * method on the palette). Without model only sculpting exists, and everything works as it always did.

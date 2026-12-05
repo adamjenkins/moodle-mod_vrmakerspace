@@ -14,7 +14,7 @@
 // along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
- * Tests of the vrroom-sync frames with the sculpting additions (mod_vrmakerspace/net/syncframes).
+ * Tests of the vrroom-sync frames with the sculpting additions (mod_vrmakerspace/net/syncframes-lazy).
  *
  * Run from the repository root: node --test tests/js/syncframes.test.mjs
  *
@@ -27,10 +27,10 @@ import assert from 'node:assert/strict';
 import {
     SUBPROTOCOL, MAX_OP, CLOSE, isPeerId, isEpoch, hello, auth, pose, op, replay, ping, leave, parse,
     closeAction, backoff, refreshDelay,
-} from '../../amd/src/net/syncframes.js';
+} from '../../amd/src/net/syncframes-lazy.js';
 import {
     MAX_MESH_OP_TEXT, MAX_OP_TEXT, MESH_KINDS as WIRE_MESH_KINDS, OP_KINDS, fitsWire, isIndex, isVec3, parseOp, rebuildOp,
-} from '../../amd/src/net/opwire.js';
+} from '../../amd/src/net/opwire-lazy.js';
 import {KINDS} from '../../js/engine/ops.js';
 import {MAX_MESH_BYTES, MESH_KINDS, cleanMeshOp} from '../../js/engine/polyops.js';
 

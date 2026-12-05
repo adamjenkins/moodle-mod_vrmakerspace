@@ -25,7 +25,7 @@
  *
  * No Moodle or three.js imports, so it runs in Node (tests/js/polypick.test.mjs).
  *
- * @module     mod_vrmakerspace/polypick
+ * @module     mod_vrmakerspace/polypick-lazy
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */

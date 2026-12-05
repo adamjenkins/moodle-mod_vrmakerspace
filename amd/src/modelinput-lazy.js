@@ -32,13 +32,13 @@
  * The pointer and key listeners run in the capture phase, so they come before OrbitControls and
  * desktopinput (both listen on the same elements in the bubble phase) and can stop what is theirs.
  *
- * @module     mod_vrmakerspace/modelinput
+ * @module     mod_vrmakerspace/modelinput-lazy
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import {isTyping} from 'mod_vrmakerspace/desktopinput';
-import {pickRay} from 'mod_vrmakerspace/polypick';
+import {isTyping} from 'mod_vrmakerspace/desktopinput-lazy';
+import {pickRay} from 'mod_vrmakerspace/polypick-lazy';
 
 /** How far a mouse may move (px) and it is still a click. */
 const CLICK_SLOP = 5;

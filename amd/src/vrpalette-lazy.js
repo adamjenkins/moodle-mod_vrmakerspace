@@ -28,7 +28,7 @@
  * The canvas wrist board follows the wrist panel of vrroomruntime_builtin/xr (itself after
  * mod_gear's viewer).
  *
- * @module     mod_vrmakerspace/vrpalette
+ * @module     mod_vrmakerspace/vrpalette-lazy
  * @copyright  2026 Boban Blagojevic
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later

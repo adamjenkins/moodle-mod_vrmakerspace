@@ -115,7 +115,7 @@ final class studio_helper {
     }
 
     /**
-     * The configuration passed to mod_vrmakerspace/studio init(); in tutorial mode, when the piece can be
+     * The configuration passed to mod_vrmakerspace/studio-lazy init(); in tutorial mode, when the piece can be
      * worked on, with 'tutorial' (tutorial::studio_config()).
      *
      * @param \stdClass $vrmakerspace the vrmakerspace row

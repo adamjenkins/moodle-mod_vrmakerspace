@@ -21,7 +21,7 @@
  * shorter); a control that takes the focus, an opened menu and the tour's bubble are scrolled between the bars, and
  * the tools start just below the top bar. The approach is the one mod_talkwithai's conversation page uses.
  *
- * @module     mod_vrmakerspace/bottombar
+ * @module     mod_vrmakerspace/bottombar-lazy
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */

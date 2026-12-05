@@ -37,7 +37,7 @@
  * from allocStroke() and put them on the stack with recordStroke(), so Undo and Redo go through both
  * ways of making in the order things were done.
  *
- * @module     mod_vrmakerspace/tools
+ * @module     mod_vrmakerspace/tools-lazy
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */

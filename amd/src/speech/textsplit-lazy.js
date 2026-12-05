@@ -22,7 +22,7 @@
  * Copied from mod_talkwithai/textsplit (same author) and renamed. No Moodle
  * imports, so it can be tested in Node.
  *
- * @module     mod_vrmakerspace/speech/textsplit
+ * @module     mod_vrmakerspace/speech/textsplit-lazy
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */

@@ -18,23 +18,23 @@
  * (drag), zooms (wheel, pinch or buttons) and moves (right-drag, Shift+drag or the arrow keys).
  *
  * The version's clay is meshed by the engine's worker and its polygon mesh drawn by the engine client,
- * as in the studio; the renderer and lights follow the studio's view (mod_vrmakerspace/studio), the
+ * as in the studio; the renderer and lights follow the studio's view (mod_vrmakerspace/studio-lazy), the
  * camera is three.js's OrbitControls.
  *
- * @module     mod_vrmakerspace/quickview
+ * @module     mod_vrmakerspace/quickview-lazy
  * @copyright  2026 Boban Blagojevic
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import * as THREE from 'vrroomruntime_builtin/three';
+import * as THREE from 'vrroomruntime_builtin/three-lazy';
 import Log from 'core/log';
 import Modal from 'core/modal';
 import ModalEvents from 'core/modal_events';
 import Pending from 'core/pending';
 import Templates from 'core/templates';
 import {getString} from 'core/str';
-import {createEngineClient} from 'mod_vrmakerspace/engineclient';
+import {createEngineClient} from 'mod_vrmakerspace/engineclient-lazy';
 
 /** Vertical field of view (degrees). */
 const FOV = 40;
@@ -205,7 +205,7 @@ const show = (body, workerurl, url) => {
     };
     body.addEventListener('click', onClick);
 
-    const pending = new Pending('mod_vrmakerspace/quickview:load');
+    const pending = new Pending('mod_vrmakerspace/quickview-lazy:load');
     fetchVersion(url)
         .then((buffer) => engine.init({snapshot: buffer}))
         .catch((error) => fail('quickview_failed', error))

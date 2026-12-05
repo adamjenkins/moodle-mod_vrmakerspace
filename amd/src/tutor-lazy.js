@@ -15,13 +15,13 @@
 
 /**
  * The tutor of tutorial mode: a small floating maker robot beside the piece, which points at where to act and,
- * on "Show me", does the action itself (mod_vrmakerspace/tutordemos).
+ * on "Show me", does the action itself (mod_vrmakerspace/tutordemos-lazy).
  *
  * The robot is our own design: a rounded white body about 12 cm tall at the piece's scale, with an amber band and
  * antenna, a dark face screen with two bright eyes and a mouth, two floating hands and a name label. It floats
  * beside the piece to the viewer's left (in VR across the table, at eye height), turns to face the viewer, blinks,
  * talks while a bubble is new and cheers when a step is done. Everything lives under the sculpture's group, in its
- * frame, like the presence of the other makers (mod_vrmakerspace/presence): the label is drawn on a canvas with
+ * frame, like the presence of the other makers (mod_vrmakerspace/presence-lazy): the label is drawn on a canvas with
  * fillText (plain text, never HTML). Nothing of it is picked by raycasts.
  *
  * Demos run on the tutor's own frames (update()), so they work on a desktop and in VR; while one runs `busy` is
@@ -34,13 +34,13 @@
  * face, while it thinks three dots run across its screen, and while it speaks its mouth follows the sound's level
  * (setMouth); worldPosition() gives where its face is, for the sound's panner.
  *
- * @module     mod_vrmakerspace/tutor
+ * @module     mod_vrmakerspace/tutor-lazy
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 import Log from 'core/log';
-import {demo as runDemo, ease, vec3, viewBasis} from 'mod_vrmakerspace/tutordemos';
+import {demo as runDemo, ease, vec3, viewBasis} from 'mod_vrmakerspace/tutordemos-lazy';
 
 /** Colours: body, accent (band, antenna, hands, beam), face screen, eyes. */
 const BODY_COLOUR = 0xf3f5f7;
@@ -1059,7 +1059,7 @@ export const createTutor = (options) => {
          * Show how a step is done: the tutor flies beside the demo's working spot, does it on the practice piece and
          * flies back to its place (also when the demo fails or is called off; the promise does not wait for that).
          *
-         * @param {string} name A demo name (mod_vrmakerspace/tutordemos DEMO_NAMES).
+         * @param {string} name A demo name (mod_vrmakerspace/tutordemos-lazy DEMO_NAMES).
          * @param {Object} ctx {tools, modeltools, engine, session, setMethod, method, toolbar, message (optional)}
          * @returns {Promise<boolean>} Whether it was shown in full (false: refused, not possible here, called off, or
          *     another demo is running). It never rejects, and the tools are left as they were.

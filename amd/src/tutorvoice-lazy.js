@@ -38,7 +38,7 @@
  * Every speech gets a run number, and a voice that started for a run that was stopped is dropped (the generation
  * counter of Amica, Semper AI and pixiv, MIT, as mod_talkwithai/conversation uses it).
  *
- * @module     mod_vrmakerspace/tutorvoice
+ * @module     mod_vrmakerspace/tutorvoice-lazy
  * @copyright  2023 Semper AI, pixiv Inc.
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -47,12 +47,12 @@
 import Log from 'core/log';
 import Notification from 'core/notification';
 import {setUserPreference} from 'core_user/repository';
-import {BrowserSpeaker} from 'mod_vrmakerspace/speech/browsertts';
-import {ServerSpeaker} from 'mod_vrmakerspace/speech/servertts';
-import {BrowserListener} from 'mod_vrmakerspace/speech/browserstt';
-import {ServerListener} from 'mod_vrmakerspace/speech/serverstt';
-import {Vad} from 'mod_vrmakerspace/speech/vad';
-import {split} from 'mod_vrmakerspace/speech/textsplit';
+import {BrowserSpeaker} from 'mod_vrmakerspace/speech/browsertts-lazy';
+import {ServerSpeaker} from 'mod_vrmakerspace/speech/servertts-lazy';
+import {BrowserListener} from 'mod_vrmakerspace/speech/browserstt-lazy';
+import {ServerListener} from 'mod_vrmakerspace/speech/serverstt-lazy';
+import {Vad} from 'mod_vrmakerspace/speech/vad-lazy';
+import {split} from 'mod_vrmakerspace/speech/textsplit-lazy';
 
 /** Trailing silence kept when the detector ended a tapped question, in ms. */
 const KEEP_SILENCE = 300;

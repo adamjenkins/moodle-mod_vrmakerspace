@@ -28,7 +28,7 @@
  *
  * Copied from mod_talkwithai/speech/wavrecorder (same author) and renamed.
  *
- * @module     mod_vrmakerspace/speech/wavrecorder
+ * @module     mod_vrmakerspace/speech/wavrecorder-lazy
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */

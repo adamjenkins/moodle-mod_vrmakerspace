@@ -24,7 +24,7 @@
  *
  * three.js comes in as an argument, so this module has no Moodle or three.js imports.
  *
- * @module     mod_vrmakerspace/polyview
+ * @module     mod_vrmakerspace/polyview-lazy
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */

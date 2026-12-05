@@ -23,7 +23,7 @@
  *
  * Dependency-free ES module (no imports) so that both grunt (AMD build) and node --test load it.
  *
- * @module     mod_vrmakerspace/net/opwire
+ * @module     mod_vrmakerspace/net/opwire-lazy
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
