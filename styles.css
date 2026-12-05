@@ -1287,7 +1287,7 @@
     }
 
     /* Sticky keeps to the padding edge: the "more below" fade goes down by the padding, to the sheet's bottom. */
-    .mod_vrmakerspace-studio.mod_vrmakerspace-phone:not(.mod_vrmakerspace-basic) .mod_vrmakerspace-tray .mod_vrmakerspace-morebelow {
+    .mod_vrmakerspace-phone:not(.mod_vrmakerspace-basic) .mod_vrmakerspace-tray .mod_vrmakerspace-morebelow {
         bottom: -3.5rem;
     }
 
