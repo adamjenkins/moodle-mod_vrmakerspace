@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.2.2 (2026-12-06) — BETA
 
 - Moodle 5.3 only: Moodle 5.2 is no longer supported. VR room 0.2.1 or later is needed.
 - On a phone, the More sheet takes about a third of the screen and scrolls, so most of the piece stays in view.
@@ -16,6 +16,8 @@
   - fewer database queries on the activity and grading pages;
   - the speech services do not follow redirects (the API key stays with the service);
   - a failed save is undone cleanly.
+
+Known gaps: no issues were reported on GitHub for this release. Tested on Moodle 5.3 in Chromium, desktop and phone width; not yet tested with real voice audio (speech input and the server voices), in a VR headset, or in Firefox.
 
 ## 0.2.1 (2026-12-01) — BETA
 

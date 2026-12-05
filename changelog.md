@@ -3,7 +3,7 @@
 All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.2.2] - 2026-12-06
 
 ### Changed
 
@@ -25,6 +25,11 @@ All notable changes to this plugin are documented here. The format follows
 - `save_snapshot()` and `replace_snapshot()` roll their transaction back on any error; `replace_snapshot()` and `grader::save_grade()` update only the columns they change.
 - The legend (the "?" and the pictures of the controls) and the help panel are placed under the docked bar from its measured height (`--mod-vrmakerspace-barheight`, set by `guide-lazy.js`); the bar takes two rows on a phone and covered them.
 - The More sheet's grid uses the full width (the 4rem right padding is now 3.5rem at the bottom, so the last row scrolls clear of a floating corner button); its "more below" fade stays at the sheet's bottom edge.
+
+### Known gaps
+
+- No GitHub issues or pull requests since 0.2.1, so no reporters to credit.
+- Tested on Moodle 5.3 in Chromium (desktop and 390 px phone width). Not tested: real voice audio (speech input, the server voices), a VR headset, Firefox.
 
 ## [0.2.1] - 2026-12-01
 
