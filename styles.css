@@ -1255,7 +1255,8 @@
         border-radius: 14px;
     }
 
-    /* Phone: the bar at the top holds the method, undo and More; the pictures sit just under it. */
+    /* Phone: the bar at the top holds the method, undo and More; the pictures sit just under it, however many rows
+       it takes (mod_vrmakerspace/guide-lazy sets --mod-vrmakerspace-barheight; 3.75rem is one row). */
     .mod_vrmakerspace-studio.mod_vrmakerspace-docked .mod_vrmakerspace-toolbar {
         top: 0.5rem;
         right: 0.5rem;
@@ -1263,25 +1264,31 @@
     }
 
     .mod_vrmakerspace-studio.mod_vrmakerspace-docked .mod_vrmakerspace-legend {
-        top: 4.75rem;
+        top: calc(var(--mod-vrmakerspace-barheight, 3.75rem) + 1rem);
         bottom: auto;
         left: 0.5rem;
     }
 
     .mod_vrmakerspace-studio.mod_vrmakerspace-docked .mod_vrmakerspace-helppanel {
-        top: 8rem;
+        top: calc(var(--mod-vrmakerspace-barheight, 3.75rem) + 4.25rem);
         bottom: auto;
         left: 0.5rem;
-        max-height: calc(100% - 9rem);
+        max-height: calc(100% - var(--mod-vrmakerspace-barheight, 3.75rem) - 5.25rem);
     }
 
-    /* The More sheet: an even grid of tiles, four to a row, each group's name above it, Add shape in its group; it
-       keeps clear of the site's floating accessibility button on the right and scrolls on its own. It takes two
-       fifths of the 3D view, about a third of a phone's screen, so most of the piece stays in sight (owner, 2026-12-05;
-       a plain percentage, as Moodle's stylelint refuses min() with mixed units). */
+    /* The More sheet: an even grid of tiles, four to a row across the whole width, each group's name above it, Add
+       shape in its group; it scrolls on its own, and its last row can scroll above a site's floating button in the
+       bottom right corner (local_accessibility's launcher, 44 px). It takes two fifths of the 3D view, about a third
+       of a phone's screen, so most of the piece stays in sight (owner, 2026-12-05; a plain percentage, as Moodle's
+       stylelint refuses min() with mixed units). */
     .mod_vrmakerspace-studio.mod_vrmakerspace-phone:not(.mod_vrmakerspace-basic) .mod_vrmakerspace-tray {
         max-height: 40%;
-        padding-right: 4rem;
+        padding-bottom: 3.5rem;
+    }
+
+    /* Sticky keeps to the padding edge: the "more below" fade goes down by the padding, to the sheet's bottom. */
+    .mod_vrmakerspace-studio.mod_vrmakerspace-phone:not(.mod_vrmakerspace-basic) .mod_vrmakerspace-tray .mod_vrmakerspace-morebelow {
+        bottom: -3.5rem;
     }
 
     .mod_vrmakerspace-studio.mod_vrmakerspace-phone:not(.mod_vrmakerspace-basic) .mod_vrmakerspace-tray .mod_vrmakerspace-toolgroup,

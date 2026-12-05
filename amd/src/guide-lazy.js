@@ -561,6 +561,20 @@ export const createGuide = (root, options) => {
     if (stage && toolbar && toolbar.parentNode !== stage) {
         stage.insertBefore(toolbar, stage.firstChild);
         root.classList.add('mod_vrmakerspace-docked');
+        // The bar wraps to a second row on a phone (more so in longer languages): the pictures of the controls and
+        // the help go just under it, wherever its bottom is (styles.css, --mod-vrmakerspace-barheight).
+        if (typeof window.ResizeObserver === 'function') {
+            let barheight = -1;
+            const observer = new window.ResizeObserver(() => {
+                const now = Math.round(toolbar.offsetHeight);
+                if (now !== barheight) {
+                    barheight = now;
+                    root.style.setProperty('--mod-vrmakerspace-barheight', `${now}px`);
+                }
+            });
+            observer.observe(toolbar);
+            listeners.push(() => observer.disconnect());
+        }
     }
     if (typeof window.matchMedia === 'function') {
         const phonequery = window.matchMedia(PHONE);
