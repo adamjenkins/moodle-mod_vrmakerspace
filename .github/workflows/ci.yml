@@ -42,7 +42,7 @@ jobs:
 
     strategy:
       fail-fast: false
-      # Moodle 5.3 only for now, as mod_vrroom (owner, 2026-10-08); 5.2 is tested on the dev site.
+      # Moodle 5.3 only: the plugin supports 5.3 alone (owner, 2026-12-05).
       # Its PHP floor and ceiling (8.3 and 8.4, from MOODLE_503_STABLE's environment.xml and core's
       # push.yml), with the two database engines alternating so both are exercised.
       matrix:

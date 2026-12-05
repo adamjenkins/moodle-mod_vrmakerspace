@@ -17,8 +17,8 @@ companion service (`vrroomruntime_companion` and its `vrroom-sync` server) for l
 
 ## Requirements
 
-- Moodle 5.2 or 5.3 (`$plugin->supported = [502, 503]`).
-- `mod_vrroom` with its built-in run mode `vrroomruntime_builtin` (version 2026101100 or later), a
+- Moodle 5.3 (`$plugin->supported = [503, 503]`). Moodle 5.2 is no longer supported.
+- `mod_vrroom` 0.2.1 or later, with its built-in run mode `vrroomruntime_builtin` (version 2026112901 or later), a
   declared dependency.
 - A browser with WebGL 2 and module Web Workers (current Firefox, Chrome, Edge, Safari, the Meta Quest
   browser). VR needs WebXR: the Quest browser, or a desktop browser with a WebXR headset.

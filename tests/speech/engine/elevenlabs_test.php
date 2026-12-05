@@ -208,6 +208,7 @@ final class elevenlabs_test extends advanced_testcase {
         } catch (\moodle_exception $e) {
             $this->assertSame('error_speechfailed', $e->errorcode);
         }
+        $this->assertDebuggingCalled();
         $this->assertSame('api.elevenlabs.io', $this->mock->getLastRequest()->getUri()->getHost());
         $this->assertCount(1, $this->mock);
     }

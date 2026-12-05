@@ -1,5 +1,21 @@
 # Changes
 
+## Unreleased
+
+- Moodle 5.3 only: Moodle 5.2 is no longer supported. VR room 0.2.1 or later is needed.
+- On a phone, the More sheet takes about a third of the screen and scrolls, so most of the piece stays in view.
+- The studio's JavaScript loads only on the pages that use it, no longer on every page of the site.
+- Fixes from the release pre-flight:
+  - only students who make a piece may use the tutor and its speech services;
+  - a recording's length is checked from its own format;
+  - questions sent at once count towards the tutor's hourly limit;
+  - the privacy description covers the browser's read-aloud;
+  - a restore skips grades outside the activity's range and keeps each person's selections in the restored versions as theirs;
+  - uninstalling removes the speech consent answers;
+  - fewer database queries on the activity and grading pages;
+  - the speech services do not follow redirects (the API key stays with the service);
+  - a failed save is undone cleanly.
+
 ## 0.2.1 (2026-12-01) — BETA
 
 - Maturity: beta. Nothing else changed since 0.2.0, described below.

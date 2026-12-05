@@ -25,13 +25,15 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'mod_vrmakerspace';
-$plugin->version = 2026120100;
+$plugin->version = 2026120500;
 $plugin->release = '0.2.1';
 $plugin->maturity = MATURITY_BETA;
-// Moodle 5.2.0 (the v5.2.0 tag's public/version.php: 2026042000.00), as mod_vrroom.
-$plugin->requires = 2026042000;
-$plugin->supported = [502, 503];
+// Moodle 5.3.0 (the v5.3.0 tag's public/version.php: 2026100500.00); Moodle 5.2 is no longer supported (owner,
+// 2026-12-05).
+$plugin->requires = 2026100500;
+$plugin->supported = [503, 503];
 // The 3D studio loads three.js, the WebXR helpers and the presence codec from VR room's built-in run
 // mode (vrroomruntime_builtin, bundled with mod_vrroom). The companion service (vrroomruntime_companion)
 // is optional: group work uses it only when it is installed and configured.
-$plugin->dependencies = ['vrroomruntime_builtin' => 2026101100];
+// 2026112901 (VR room 0.2.1) is the first with the three-lazy module the studio and Quick view import.
+$plugin->dependencies = ['vrroomruntime_builtin' => 2026112901];

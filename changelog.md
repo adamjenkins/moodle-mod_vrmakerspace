@@ -3,6 +3,27 @@
 All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+
+- Moodle 5.3 only: `requires` 2026100500 (5.3.0), `supported` [503, 503], composer `moodle/moodle >=5.3 <5.4`. The dependency is `vrroomruntime_builtin` 2026112901 (VR room 0.2.1), the first with `three-lazy`, which `studio-lazy.js` and `quickview-lazy.js` now import instead of the `three` re-export.
+- Every AMD module is renamed `*-lazy` (34 files), so none is bundled into `core/first.js` on every page of the site (438 KB before). `studio.php` and `grade.php` call `studio-lazy` and `quickview-lazy`.
+- Phone More sheet: `max-height: min(33vh, 40%)` (was 48% and 55%).
+- The four tutorial services require `mod/vrmakerspace:make` as well as `:view` (`ask_tutor`, `tutor_speak`, `tutor_transcribe`, `save_tutorial_progress`; `db/services.php` lists both).
+- `PARAM_RAW` external values: each remaining one states its reason; MIME types are `PARAM_TEXT` and display names `PARAM_NOTAGS`.
+- The activity page's teacher list (`view_helper::all_pieces()`) and the grading page read the newest versions (`session_manager::latest_snapshots()`), the shares (`contribution_manager::summaries()`), the names (`view_helper::prefetch_names()`) and the group members in a fixed number of queries.
+
+### Fixed
+
+- `tutor_transcribe::is_short_wav()` works out the byte rate from the format and refuses a header whose byte rate or block size disagrees.
+- The tutor's question limit is reserved under a lock as each question is sent (`tutorial::reserve_question()`, cache `tutorquestions`); the speech rate limiter counts under a lock too.
+- Privacy: `browserspeech` declares `readaloud`.
+- Restore: a grade outside 0 to the activity's maximum is skipped; mesh selections in restored versions are kept under the restored users' ids and companion peer ids (`map_selection_authors()`, `session_manager::map_snapshot_authors()`), others dropped.
+- `db/uninstall.php` deletes the `mod_vrmakerspace_speechconsent` preference.
+- Speech engines post with `allow_redirects` off.
+- `save_snapshot()` and `replace_snapshot()` roll their transaction back on any error; `replace_snapshot()` and `grader::save_grade()` update only the columns they change.
+
 ## [0.2.1] - 2026-12-01
 
 ### Changed
