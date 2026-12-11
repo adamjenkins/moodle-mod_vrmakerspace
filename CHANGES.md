@@ -1,5 +1,17 @@
 # Changes
 
+## 0.2.3 (2026-12-11) — BETA
+
+- Every table can be sorted by clicking a column heading: the versions of a piece, all the pieces, the contributions on the grading page and the course's list of makerspaces. Each person's choice is remembered.
+- On a phone, a wide table scrolls inside its own box instead of widening the page, and the activity's details fit the screen.
+- With all the tools shown (More), the piece is drawn in the space under the tool bar, no longer partly hidden behind it.
+- A question to the tutor may contain "<" or "&" (for example "is radius<3 cm too thin?"); before, it was refused. An error from the AI service that quotes the question is shown as text.
+- The teacher's list of pieces links to each piece's file as "Backup file", the same as the student's list, with the same explanation.
+- The help for contribution tracking says the shares are reported by each member's browser: a guide for grading, not a proof.
+- The studio's settings are passed in the page rather than in the JavaScript call, so long names or longer languages no longer cause a developer warning.
+
+Known gaps: no issues were reported on GitHub for this release. Tested on Moodle 5.3 in Chromium, desktop and phone width; not yet tested with real voice audio, in a VR headset, or in Firefox.
+
 ## 0.2.2 (2026-12-06) — BETA
 
 - Moodle 5.3 only: Moodle 5.2 is no longer supported. VR room 0.2.1 or later is needed.

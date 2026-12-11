@@ -13,7 +13,7 @@ It is part of the VR room suite (`mod_vrroom`): the studio reuses VR room's buil
 (`vrroomruntime_builtin`) for three.js, the WebXR helpers and the presence codec, and can use VR room's
 companion service (`vrroomruntime_companion` and its `vrroom-sync` server) for larger groups.
 
-**Status: BETA (0.2.1).**
+**Status: BETA (0.2.3).**
 
 ## Requirements
 
@@ -27,6 +27,10 @@ companion service (`vrroomruntime_companion` and its `vrroom-sync` server) for l
   `vrroom-sync` that knows them: an older one drops those edits.
 
 Nothing else: individual work and pair work need no server besides Moodle.
+
+Tested for 0.2.3: the automated tests on a Moodle 5.3 site with MariaDB (GitHub Actions also runs them with PHP
+8.3 and MariaDB, and PHP 8.4 and PostgreSQL), and the studio in Chromium at desktop and phone width. Firefox, Safari, a VR headset and real voice
+audio were not tested for this release.
 
 ## Installation
 
@@ -222,6 +226,11 @@ stored.
 
 - The activity page lists every piece (in separate groups, only the teacher's groups' unless they may
   access all groups) with its versions, status and, when tracked, the members' shares.
+- Every table (a piece's versions, all the pieces, the contributions on the grading page and the course's list of
+  makerspaces) sorts by any column: click its heading, and again to reverse. Each person's choice is remembered. On
+  a phone a wide table scrolls inside its own box.
+- Each version links to its **Backup file**, the saved piece itself, for keeping or moving it; to open it in other 3D
+  software, use **Export** in the studio.
 - **Grade pieces** opens the grading page: each piece with its latest version, the shares, and a grade
   field per student; a group's piece also has "Give every member of the group this grade". Grades go to
   the gradebook. **Quick view** opens the latest version in a popup: drag to turn it, scroll or pinch (or

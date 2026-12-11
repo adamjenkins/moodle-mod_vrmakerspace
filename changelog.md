@@ -3,6 +3,24 @@
 All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.3] - 2026-12-11
+
+### Added
+
+- Sortable columns (core `flexible_table`, sort kept in user preferences) on the versions, all-pieces, contributions and index tables: new `classes/local/table_helper.php`, `view_helper::versions_table()`, `pieces_table()`, `contributions_table()`; `index.php` gains a sortable Section column. Action columns are not sortable. Tests: `tests/local/table_helper_test.php`, Behat "A teacher sorts the pieces by a column".
+
+### Changed
+
+- The studio's configuration goes in the root's `data-config` (template-escaped JSON) instead of the `js_call_amd()` arguments, which measured 969 characters on a tutorial page and grow with the language and group names (core warns past 1024).
+- The teacher's pieces table labels the file link "Backup file" with the `versionbackup_title` explanation, as the student's versions table does (was "Download").
+- `trackcontributions_help` says the shares are reported by each member's browser and capped per report by the server.
+
+### Fixed
+
+- `ask_tutor`: `question` is `PARAM_RAW` (was `PARAM_TEXT`, which made `validate_parameters()` refuse a question containing `<`); it goes to the AI provider as plain text only and is length-capped on the server. A provider refusal quoting the question is escaped with `s()` before it reaches the student's error. Tests `test_question_with_angle_bracket`, `test_question_with_script_tag_is_not_shown_as_html` (both failed on 0.2.2 before the fix).
+- With More open, the docked tool bar covered the top of the 3D view and the piece's top: the camera now centres the picture in the part under the bar (`camera.setViewOffset`, `coveredHeight()`), and the auto-framing fits the piece into that part.
+- Phone width: tables scroll in a `.table-responsive` box; the details list (`dl.row`) no longer overflows by its negative margins (`mx-0`).
+
 ## [0.2.2] - 2026-12-06
 
 ### Changed
