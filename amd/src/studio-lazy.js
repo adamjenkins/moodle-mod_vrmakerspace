@@ -87,6 +87,9 @@ const FRAME_MARGIN = 1.3;
 /** The most the camera moves back at one change (times its distance), so a stray measurement cannot fling it away. */
 const FRAME_MAX_STEP = 1.6;
 
+/** The most of the 3D view's height the docked tool bar is taken to cover (a measurement beyond it is a glitch). */
+const MAX_COVERED = 0.6;
+
 /** The backdrop in the headset. */
 const XR_BACKGROUND = new THREE.Color(0xdde3ea);
 
@@ -764,15 +767,39 @@ export const createStand = (THREE, scene) => {
 };
 
 /**
+ * How much of the top of the 3D view the docked tool bar covers, in CSS pixels (0 while it is not docked over it).
+ *
+ * @param {HTMLElement} root Studio root.
+ * @param {HTMLElement} canvas The 3D view.
+ * @param {number} height The view's height.
+ * @returns {number}
+ */
+export const coveredHeight = (root, canvas, height) => {
+    const bar = root.querySelector('[data-region="toolbar"]');
+    const docked = !!bar && root.classList.contains('mod_vrmakerspace-docked');
+    if (!docked || !canvas.parentNode || !canvas.parentNode.contains(bar)) {
+        return 0;
+    }
+    const view = canvas.getBoundingClientRect();
+    const box = bar.getBoundingClientRect();
+    if (box.height <= 0 || box.top >= view.bottom) {
+        return 0;
+    }
+    const covered = Math.min(box.bottom, view.bottom) - view.top;
+    return Math.max(0, Math.min(covered, height * MAX_COVERED));
+};
+
+/**
  * Keep the whole piece in the desktop view: after a change that takes it out of the frame, the camera eases back
  * (never in) until it fits again.
  *
  * @param {Object} THREE three.js.
  * @param {Object} camera THREE.PerspectiveCamera.
  * @param {Object} sculptureRoot THREE.Group holding the piece (and the others' presence, which is left out).
+ * @param {Function} visible The part of the view's height not covered by the tool bar (0..1); 1 by default.
  * @returns {Object} {check(controls), update(controls)}
  */
-export const createFramer = (THREE, camera, sculptureRoot) => {
+export const createFramer = (THREE, camera, sculptureRoot, visible = () => 1) => {
     const box = new THREE.Box3();
     const sphere = new THREE.Sphere();
     const offset = new THREE.Vector3();
@@ -818,7 +845,9 @@ export const createFramer = (THREE, camera, sculptureRoot) => {
             }
             box.getBoundingSphere(sphere);
             const half = THREE.MathUtils.degToRad(camera.fov / 2);
-            const fit = Math.tan(half) * Math.min(1, camera.aspect || 1);
+            // The free part of the view: under the tool bar (the camera centres the picture there, see resize) and the
+            // full width.
+            const fit = Math.tan(half) * Math.min(visible(), camera.aspect || 1);
             const needed = sphere.radius * FRAME_MARGIN / fit + sphere.center.distanceTo(controls.target);
             const distance = camera.position.distanceTo(controls.target);
             if (distance < needed) {
@@ -1081,7 +1110,9 @@ const run = (root, config, strings, extra) => {
      */
     const tutorBusy = () => !!(tutor && tutor.busy);
 
-    const framer = createFramer(THREE, camera, sculptureRoot);
+    /** The part of the view's height the tool bar leaves free (set by resize()). */
+    const viewport = {visible: 1};
+    const framer = createFramer(THREE, camera, sculptureRoot, () => viewport.visible);
     // The glass stand follows the piece, whoever changes it.
     const stand = createStand(THREE, scene);
     const standtimer = window.setInterval(() => stand.update(framer.bounds()), STAND_TICK);
@@ -1614,7 +1645,9 @@ const run = (root, config, strings, extra) => {
     }));
 
     /**
-     * Fit the renderer and the camera to the canvas (not while an immersive session sizes the canvas).
+     * Fit the renderer and the camera to the canvas (not while an immersive session sizes the canvas). The tool bar is
+     * docked over the top of the view, so the picture is centred in the part under it: the piece is not hidden behind
+     * the bar, most of all when More shows every tool.
      */
     const resize = () => {
         if (renderer.xr.isPresenting) {
@@ -1624,10 +1657,22 @@ const run = (root, config, strings, extra) => {
         const height = Math.max(1, canvas.clientHeight);
         renderer.setSize(width, height, false);
         camera.aspect = width / height;
+        const covered = coveredHeight(root, canvas, height);
+        viewport.visible = (height - covered) / height;
+        if (covered > 0) {
+            camera.setViewOffset(width, height, 0, -covered / 2, width, height);
+        } else {
+            camera.clearViewOffset();
+        }
         camera.updateProjectionMatrix();
     };
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
+    const bar = root.querySelector('[data-region="toolbar"]');
+    if (bar) {
+        // More and Less, a wrap to a second row, and the bar's move into the view change what it covers.
+        observer.observe(bar);
+    }
     resize();
 
     // Frame loop. THREE.Timer (not the deprecated THREE.Clock) skips the time a hidden tab was away.
@@ -1994,9 +2039,10 @@ const run = (root, config, strings, extra) => {
 };
 
 /**
- * Start the studio (js_call_amd from studio.php).
+ * Start the studio (js_call_amd from studio.php). The configuration is read from the root's data-config when it is not
+ * passed.
  *
- * @param {Object} config {cmid, sessionid, mode, readonly, user: {id, name}, model, methods, modelurl, modelformat, snapshoturl,
+ * @param {Object} [config] {cmid, sessionid, mode, readonly, user: {id, name}, model, methods, modelurl, modelformat, snapshoturl,
  *     version, workerurl, trackcontributions, maxusers, autosavems, contributionms, backurl, tutorial (tutorial mode only:
  *     {enabled, steps, done, skipped, laststep, ai, aipolicy})}
  * @returns {Promise<Object|null>} {stop()} once running, or null.
@@ -2005,6 +2051,16 @@ export const init = (config) => {
     const root = document.querySelector('[data-region="mod_vrmakerspace-studioroot"]');
     if (!root || root.dataset.vrmakerspaceStarted === '1') {
         return Promise.resolve(null);
+    }
+    if (!config) {
+        try {
+            config = JSON.parse(root.dataset.config || 'null');
+        } catch (error) {
+            Log.debug(error);
+        }
+        if (!config) {
+            return Promise.resolve(null);
+        }
     }
     root.dataset.vrmakerspaceStarted = '1';
     // Moodle 5.3's activity navigation footer is fixed to the bottom of the window: keep the controls clear of it.

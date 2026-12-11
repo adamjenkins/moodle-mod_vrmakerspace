@@ -29,7 +29,8 @@
       shows all of them (event mod_vrmakerspace:alltools) when a step points at a hidden one
 
     Data attributes required for JS:
-    * data-region="mod_vrmakerspace-studioroot" data-title: the studio root and the activity name
+    * data-region="mod_vrmakerspace-studioroot" data-title data-config: the studio root, the activity name and the
+      studio's configuration (JSON, read by init())
     * data-region toolbar, methodswitch, sculptpanel, modelpanel, size, strength, shapeoptions, shape, textfield, text,
       segments, stage, canvas, loading, nowebgl, failed, bakeconfirm, statustext, message, openedges, sculpthelp, modelhelp,
       vrhelp, vrmodelhelp; exportmenu, addshapemenu, selectmodes, axislock (what the tutorial's steps point at)
@@ -65,6 +66,7 @@
     Example context (json):
     {
         "readonly": false,
+        "config": "{\"cmid\": 1}",
         "title": "Make a head",
         "piecetitle": "Your piece",
         "backurl": "https://example.com/mod/vrmakerspace/view.php?id=2",
@@ -85,7 +87,7 @@
     }
 }}
 <div class="mod_vrmakerspace-studio{{^readonly}} mod_vrmakerspace-basic{{/readonly}}"
-        data-region="mod_vrmakerspace-studioroot" data-title="{{title}}"{{#readonly}} data-readonly="1"{{/readonly}}
+        data-region="mod_vrmakerspace-studioroot" data-title="{{title}}" data-config="{{config}}"{{#readonly}} data-readonly="1"{{/readonly}}
         {{#tutorial}} data-tutorial="1"{{/tutorial}}>
     <div class="mod_vrmakerspace-header d-flex flex-wrap align-items-center gap-2 mb-2" data-region="goal">
         <h3 class="{{^readonly}}visually-hidden{{/readonly}}{{#readonly}}h5 mb-0{{/readonly}}">{{#readonly}}<span class="badge text-bg-dark me-2">{{#str}} studio_readonly, mod_vrmakerspace {{/str}}</span>{{/readonly}}{{piecetitle}}</h3>

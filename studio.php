@@ -61,11 +61,15 @@ $config = studio_helper::config($vrmakerspace, $context, $USER, $resolved);
 $guide = studio_helper::guide_context($vrmakerspace, $context, $USER, $resolved, $config);
 $config['waitingtext'] = $guide['waitingtext'];
 
-$PAGE->requires->js_call_amd('mod_vrmakerspace/studio-lazy', 'init', [$config]);
+// The configuration goes in the page (the template's data-config), not in the js_call_amd() arguments: it holds names and
+// texts that grow with the language and the group, and js_call_amd() warns past 1024 characters.
+$PAGE->requires->js_call_amd('mod_vrmakerspace/studio-lazy', 'init');
 
 echo $OUTPUT->header();
 echo $OUTPUT->render_from_template('mod_vrmakerspace/studio', [
     'readonly' => $config['readonly'],
+    // Read by init() from data-config; the template escapes it for the attribute.
+    'config' => json_encode($config, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
     // The activity name (the canvas label and the export file name), escaped once by the template.
     'title' => format_string($vrmakerspace->name, true, ['context' => $context, 'escape' => false]),
     'backurl' => $config['backurl'],
