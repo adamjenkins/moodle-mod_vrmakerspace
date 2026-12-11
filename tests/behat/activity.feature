@@ -103,9 +103,9 @@ Feature: Create a VR Makerspace activity and see the pieces
     And I am on the "Clay animals" "vrmakerspace activity" page logged in as "student1"
     When I am on the "Clay animals" "vrmakerspace activity" page logged in as "teacher1"
     Then "Sam Student" "text" should appear before "Sue Student" "text"
-    And I click on "Maker" "link"
+    And I click on "Maker" "link" in the "#mod_vrmakerspace-pieces" "css_element"
     And "Sue Student" "text" should appear before "Sam Student" "text"
-    And I click on "Maker" "link"
+    And I click on "Maker" "link" in the "#mod_vrmakerspace-pieces" "css_element"
     And "Sam Student" "text" should appear before "Sue Student" "text"
     And "Actions" "link" should not exist
 

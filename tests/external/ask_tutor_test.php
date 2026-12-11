@@ -314,8 +314,12 @@ final class ask_tutor_test extends \core_external\tests\externallib_testcase {
         $manager->method('process_action')->willReturnCallback(function ($action) {
             $this->sent = $action;
             // A provider that refuses the input and quotes it back in its error message.
-            return new response_generate_text(success: false, errorcode: 400, error: 'refused',
-                errormessage: 'Refused input: ' . $action->get_configuration('prompttext'));
+            return new response_generate_text(
+                success: false,
+                errorcode: 400,
+                error: 'refused',
+                errormessage: 'Refused input: ' . $action->get_configuration('prompttext'),
+            );
         });
         \core\di::set(\core_ai\manager::class, $manager);
 

@@ -79,6 +79,7 @@ final class table_helper {
         $table->collapsible(false);
         $table->pageable(false);
         $table->set_attribute('class', 'generaltable table-sm');
+        $table->set_attribute('id', $uniqueid);
         if ($caption !== '') {
             $table->set_caption($caption, []);
         }

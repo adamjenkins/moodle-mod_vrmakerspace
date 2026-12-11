@@ -398,7 +398,16 @@ class view_helper {
                 ],
             ];
         }
-        return table_helper::render('mod_vrmakerspace-versions', $baseurl, $columns, $table, 'version', SORT_DESC, ['actions'], 'v');
+        return table_helper::render(
+            'mod_vrmakerspace-versions',
+            $baseurl,
+            $columns,
+            $table,
+            'version',
+            SORT_DESC,
+            ['actions'],
+            'v'
+        );
     }
 
     /**
