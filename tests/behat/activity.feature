@@ -95,6 +95,20 @@ Feature: Create a VR Makerspace activity and see the pieces
     And "Sam Student" "table_row" should exist
     And "Sue Student" "table_row" should not exist
 
+  Scenario: A teacher sorts the pieces by a column
+    Given the following "activities" exist:
+      | activity     | name         | course | idnumber |
+      | vrmakerspace | Clay animals | MAKE   | make1    |
+    And I am on the "Clay animals" "vrmakerspace activity" page logged in as "student2"
+    And I am on the "Clay animals" "vrmakerspace activity" page logged in as "student1"
+    When I am on the "Clay animals" "vrmakerspace activity" page logged in as "teacher1"
+    Then "Sam Student" "text" should appear before "Sue Student" "text"
+    And I click on "Maker" "link"
+    And "Sue Student" "text" should appear before "Sam Student" "text"
+    And I click on "Maker" "link"
+    And "Sam Student" "text" should appear before "Sue Student" "text"
+    And "Actions" "link" should not exist
+
   Scenario: A student in group work with no group is told so
     Given the following "activities" exist:
       | activity     | name        | course | idnumber | workmode |

@@ -37,6 +37,7 @@
     * hassculptures, sculptures - sessionid, owner, isgroup, status, version, hasversion, lastsaved,
       viewurl, snapshoturl, quickviewtitle, hasmembers, members (userid, name, inputid, label, value, haserror, error), grouplabel,
       groupinputid, hascontributions, contributions (name, ops, share, added, removed),
+      contributionstable (the same as a sortable table, HTML from view_helper::contributions_table()),
       hasmanagelinks, managelinks (action, label, url)
 
     Example context (json):
@@ -70,6 +71,7 @@
                 "contributions": [
                     {"name": "Sam Student", "ops": 120, "share": "60.0%", "added": "12.5", "removed": "3.1"}
                 ],
+                "contributionstable": "<table class=\"generaltable\"><tr><td>Sam Student</td><td>60.0%</td></tr></table>",
                 "hasmanagelinks": true,
                 "managelinks": [
                     {"action": "close", "label": "Close", "url": "#"}
@@ -111,29 +113,7 @@
                             </p>
                         {{/hasmanagelinks}}
                         {{#hascontributions}}
-                            <table class="table table-sm generaltable">
-                                <caption>{{#str}} contributions, mod_vrmakerspace {{/str}}</caption>
-                                <thead>
-                                    <tr>
-                                        <th scope="col">{{#str}} owner, mod_vrmakerspace {{/str}}</th>
-                                        <th scope="col">{{#str}} contributionshare, mod_vrmakerspace {{/str}}</th>
-                                        <th scope="col">{{#str}} contributionops, mod_vrmakerspace {{/str}}</th>
-                                        <th scope="col">{{#str}} contributionadded, mod_vrmakerspace {{/str}}</th>
-                                        <th scope="col">{{#str}} contributionremoved, mod_vrmakerspace {{/str}}</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {{#contributions}}
-                                        <tr>
-                                            <td>{{name}}</td>
-                                            <td>{{share}}</td>
-                                            <td>{{ops}}</td>
-                                            <td>{{added}}</td>
-                                            <td>{{removed}}</td>
-                                        </tr>
-                                    {{/contributions}}
-                                </tbody>
-                            </table>
+                            {{{contributionstable}}}
                         {{/hascontributions}}
                         {{#hasmembers}}
                             {{#isgroup}}

@@ -50,15 +50,25 @@ if (!$instances) {
     exit;
 }
 
-$table = new html_table();
-$table->attributes['class'] = 'generaltable mod_index';
-$table->head = [get_string('name')];
-$table->align = ['left'];
+$rows = [];
+$modinfo = get_fast_modinfo($course);
 foreach ($instances as $instance) {
     $name = format_string($instance->name, true, ['context' => context_module::instance($instance->coursemodule)]);
     $attributes = $instance->visible ? [] : ['class' => 'dimmed'];
     $link = html_writer::link(new moodle_url('/mod/vrmakerspace/view.php', ['id' => $instance->coursemodule]), $name, $attributes);
-    $table->data[] = [$link];
+    $section = $modinfo->get_section_info((int)$instance->section);
+    // Already formatted (format_string) by the course format.
+    $sectionname = $section ? get_section_name($course, $section) : '';
+    $rows[] = [
+        'cells' => ['section' => $sectionname, 'name' => $link],
+        'sort' => ['section' => (int)$instance->section, 'name' => html_entity_decode(strip_tags($name), ENT_QUOTES, 'UTF-8')],
+    ];
 }
-echo html_writer::table($table);
+echo \mod_vrmakerspace\local\table_helper::render(
+    'mod_vrmakerspace-index',
+    $PAGE->url,
+    ['section' => get_string('section'), 'name' => get_string('name')],
+    $rows,
+    'section'
+);
 echo $OUTPUT->footer();

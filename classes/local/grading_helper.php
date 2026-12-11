@@ -232,6 +232,10 @@ final class grading_helper {
                 'groupinputid' => 'mod_vrmakerspace-groupgrade-' . $sessionid,
                 'contributions' => $contributions,
                 'hascontributions' => !empty($contributions),
+                'contributionstable' => $contributions ? view_helper::contributions_table(
+                    $contributions,
+                    new \moodle_url('/mod/vrmakerspace/grade.php', ['id' => (int)$context->instanceid])
+                ) : '',
                 'managelinks' => $managelinks,
                 'hasmanagelinks' => !empty($managelinks),
             ];

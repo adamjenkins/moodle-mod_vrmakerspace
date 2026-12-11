@@ -70,6 +70,8 @@ if ($isgroupwork) {
 }
 
 $names = [];
+// The tables' sort links keep the group the student chose.
+$tableurl = new moodle_url($PAGE->url, $groupid ? ['group' => $groupid] : []);
 $canmanage = has_capability('mod/vrmakerspace:managesessions', $context);
 
 // The user's own piece (or their group's).
@@ -140,6 +142,7 @@ if (has_capability('mod/vrmakerspace:make', $context)) {
             'studiourl' => view_helper::studio_url($context, 0, 0, (int)$session->groupid)->out(false),
             'versions' => $rows,
             'hasversions' => !empty($rows),
+            'versionstable' => $rows ? view_helper::versions_table($rows, $tableurl) : '',
             'hascontribution' => $mine !== '',
             'contribution' => $mine,
             // Tutorial mode: "Start / Continue the tutorial" (the studio opens the tour) and the progress.
@@ -158,6 +161,7 @@ if (has_capability('mod/vrmakerspace:viewallsubmissions', $context)) {
     $templatecontext['canmanage'] = $canmanage;
     $templatecontext['allsculptures'] = $rows;
     $templatecontext['hasallsculptures'] = !empty($rows);
+    $templatecontext['piecestable'] = $rows ? view_helper::pieces_table($rows, $tableurl, $tracked, $istutorial) : '';
 }
 
 echo $OUTPUT->header();

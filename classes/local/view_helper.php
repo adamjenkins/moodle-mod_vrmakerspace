@@ -41,6 +41,8 @@ class view_helper {
             'savedby' => $userid ? self::user_name($userid, $context, $authors) : get_string('anonymised', 'vrmakerspace'),
             'timesaved' => userdate($snapshot->timecreated),
             'size' => display_size((int)$snapshot->filesize),
+            'timecreated' => (int)$snapshot->timecreated,
+            'filesize' => (int)$snapshot->filesize,
             'url' => session_manager::snapshot_url($snapshot, $context)->out(false),
             'viewurl' => self::studio_url($context, (int)$snapshot->sessionid, (int)$snapshot->version)->out(false),
         ];
@@ -225,6 +227,7 @@ class view_helper {
                 'owner' => self::owner_name($session, $context, $names),
                 'versions' => $latest ? (int)$latest->version : 0,
                 'lastsaved' => $latest ? userdate($latest->timecreated) : get_string('never'),
+                'lastsavedtime' => $latest ? (int)$latest->timecreated : 0,
                 'status' => self::status_text($session),
                 'url' => $latest ? session_manager::snapshot_url($latest, $context)->out(false) : '',
                 'viewurl' => $latest ? self::studio_url($context, (int)$session->id)->out(false) : '',
@@ -243,7 +246,8 @@ class view_helper {
      * @param \context_module $context the activity context
      * @param array $names user id => full name, filled as users are looked up
      * @param array|null $summary contribution_manager::summary() of the piece when already known
-     * @return array list of ['userid', 'name', 'ops', 'share' (formatted percentage), 'added', 'removed']
+     * @return array list of ['userid', 'name', 'ops', 'share' (formatted percentage), 'added', 'removed', and the
+     *     unformatted 'sharevalue', 'addedvalue' and 'removedvalue' to sort by]
      */
     public static function contribution_rows(
         int $sessionid,
@@ -260,6 +264,9 @@ class view_helper {
                 'share' => format_float($item['share'], 1) . '%',
                 'added' => format_float($item['added'] / 1000, 1),
                 'removed' => format_float($item['removed'] / 1000, 1),
+                'sharevalue' => (float)$item['share'],
+                'addedvalue' => (float)$item['added'],
+                'removedvalue' => (float)$item['removed'],
             ];
         }
         return $rows;
@@ -351,5 +358,157 @@ class view_helper {
             return '';
         }
         return tutorial::summary($progress[(int)$session->userid] ?? null, $methods, $modelfirst)['text'];
+    }
+
+    /**
+     * The version history of a piece, as a table with click-to-sort headers.
+     *
+     * @param array $rows snapshot_row() of each version
+     * @param \moodle_url $baseurl the page
+     * @return string HTML
+     */
+    public static function versions_table(array $rows, \moodle_url $baseurl): string {
+        $columns = [
+            'version' => get_string('version', 'vrmakerspace'),
+            'savedby' => get_string('savedby', 'vrmakerspace'),
+            'timesaved' => get_string('timesaved', 'vrmakerspace'),
+            'size' => get_string('size'),
+            'actions' => get_string('actions'),
+        ];
+        $table = [];
+        foreach ($rows as $row) {
+            $actions = \html_writer::link($row['viewurl'], get_string('viewin3d', 'vrmakerspace'))
+                . ' &middot; '
+                . \html_writer::link($row['url'], get_string('versionbackup', 'vrmakerspace'), [
+                    'title' => get_string('versionbackup_title', 'vrmakerspace'),
+                ]);
+            $table[] = [
+                'cells' => [
+                    'version' => (string)(int)$row['version'],
+                    'savedby' => s($row['savedby']),
+                    'timesaved' => s($row['timesaved']),
+                    'size' => s($row['size']),
+                    'actions' => $actions,
+                ],
+                'sort' => [
+                    'version' => (int)$row['version'],
+                    'savedby' => (string)$row['savedby'],
+                    'timesaved' => (int)$row['timecreated'],
+                    'size' => (int)$row['filesize'],
+                ],
+            ];
+        }
+        return table_helper::render('mod_vrmakerspace-versions', $baseurl, $columns, $table, 'version', SORT_DESC, ['actions'], 'v');
+    }
+
+    /**
+     * Every piece a teacher may see, as a table with click-to-sort headers.
+     *
+     * @param array $rows all_pieces()
+     * @param \moodle_url $baseurl the page
+     * @param bool $tracked whether to show the contributions column
+     * @param bool $istutorial whether to show the tutorial column
+     * @return string HTML
+     */
+    public static function pieces_table(array $rows, \moodle_url $baseurl, bool $tracked, bool $istutorial): string {
+        $columns = [
+            'owner' => get_string('owner', 'vrmakerspace'),
+            'versions' => get_string('versions', 'vrmakerspace'),
+            'lastsaved' => get_string('lastsaved', 'vrmakerspace'),
+            'status' => get_string('status', 'vrmakerspace'),
+        ];
+        if ($tracked) {
+            $columns['contributions'] = get_string('contributions', 'vrmakerspace');
+        }
+        if ($istutorial) {
+            $columns['tutorial'] = get_string('tutorialcolumn', 'vrmakerspace');
+        }
+        $columns['actions'] = get_string('actions');
+        $table = [];
+        foreach ($rows as $row) {
+            $actions = [];
+            if ($row['viewurl'] !== '') {
+                $actions[] = \html_writer::link($row['viewurl'], get_string('viewin3d', 'vrmakerspace'), ['class' => 'me-2']);
+            }
+            if ($row['url'] !== '') {
+                // The same label and explanation as the student's versions table: it is the makerspace's own file.
+                $actions[] = \html_writer::link($row['url'], get_string('versionbackup', 'vrmakerspace'), [
+                    'class' => 'me-2',
+                    'title' => get_string('versionbackup_title', 'vrmakerspace'),
+                ]);
+            }
+            foreach ($row['managelinks'] as $link) {
+                $actions[] = \html_writer::link($link['url'], s($link['label']), ['class' => 'btn btn-secondary btn-sm me-1']);
+            }
+            $table[] = [
+                'cells' => [
+                    'owner' => s($row['owner']),
+                    'versions' => (string)(int)$row['versions'],
+                    'lastsaved' => s($row['lastsaved']),
+                    'status' => s($row['status']),
+                    'contributions' => s($row['contributions']),
+                    'tutorial' => s($row['tutorial']),
+                    'actions' => implode('', $actions),
+                ],
+                'sort' => [
+                    'owner' => (string)$row['owner'],
+                    'versions' => (int)$row['versions'],
+                    'lastsaved' => (int)$row['lastsavedtime'],
+                    'status' => (string)$row['status'],
+                    'contributions' => (string)$row['contributions'],
+                    'tutorial' => (string)$row['tutorial'],
+                ],
+            ];
+        }
+        return table_helper::render('mod_vrmakerspace-pieces', $baseurl, $columns, $table, 'owner', SORT_ASC, ['actions'], 'p');
+    }
+
+    /**
+     * The members' shares of one piece, as a table with click-to-sort headers.
+     *
+     * Every piece on the grading page has such a table; they share one sort order.
+     *
+     * @param array $rows contribution_rows()
+     * @param \moodle_url $baseurl the page
+     * @return string HTML
+     */
+    public static function contributions_table(array $rows, \moodle_url $baseurl): string {
+        $columns = [
+            'name' => get_string('owner', 'vrmakerspace'),
+            'share' => get_string('contributionshare', 'vrmakerspace'),
+            'ops' => get_string('contributionops', 'vrmakerspace'),
+            'added' => get_string('contributionadded', 'vrmakerspace'),
+            'removed' => get_string('contributionremoved', 'vrmakerspace'),
+        ];
+        $table = [];
+        foreach ($rows as $row) {
+            $table[] = [
+                'cells' => [
+                    'name' => s($row['name']),
+                    'share' => s($row['share']),
+                    'ops' => (string)(int)$row['ops'],
+                    'added' => s($row['added']),
+                    'removed' => s($row['removed']),
+                ],
+                'sort' => [
+                    'name' => (string)$row['name'],
+                    'share' => (float)$row['sharevalue'],
+                    'ops' => (int)$row['ops'],
+                    'added' => (float)$row['addedvalue'],
+                    'removed' => (float)$row['removedvalue'],
+                ],
+            ];
+        }
+        return table_helper::render(
+            'mod_vrmakerspace-contributions',
+            $baseurl,
+            $columns,
+            $table,
+            'share',
+            SORT_DESC,
+            [],
+            'c',
+            get_string('contributions', 'vrmakerspace')
+        );
     }
 }
