@@ -298,6 +298,66 @@ final class ask_tutor_test extends \core_external\tests\externallib_testcase {
     }
 
     /**
+     * A question with a script tag reaches the AI as plain text and is never shown back as HTML: the result does not
+     * carry it, and a provider refusal that quotes it is escaped in the error the student sees.
+     */
+    public function test_question_with_script_tag_is_not_shown_as_html(): void {
+        $this->resetAfterTest();
+        [$vrmakerspace] = $this->setup_activity();
+        $question = '<script>alert(1)</script> how do I carve?';
+        $manager = $this->getMockBuilder(\core_ai\manager::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['is_action_available', 'is_action_enabled_in_context', 'process_action'])
+            ->getMock();
+        $manager->method('is_action_available')->willReturn(true);
+        $manager->method('is_action_enabled_in_context')->willReturn(true);
+        $manager->method('process_action')->willReturnCallback(function ($action) {
+            $this->sent = $action;
+            // A provider that refuses the input and quotes it back in its error message.
+            return new response_generate_text(success: false, errorcode: 400, error: 'refused',
+                errormessage: 'Refused input: ' . $action->get_configuration('prompttext'));
+        });
+        \core\di::set(\core_ai\manager::class, $manager);
+
+        try {
+            ask_tutor::execute((int)$vrmakerspace->cmid, 'welcome', $question);
+            $this->fail('A refused question must throw');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('error_tutorfailed', $e->errorcode);
+            $this->assertStringNotContainsString('<script>', $e->getMessage());
+            $this->assertStringContainsString('&lt;script&gt;alert(1)&lt;/script&gt;', $e->getMessage());
+        }
+        // The AI got the question as typed, at the end of the prompt.
+        $this->assertStringEndsWith($question, $this->sent->get_configuration('prompttext'));
+
+        // Answered: the result carries only the answer, never the question.
+        $this->stub_ai();
+        $result = ask_tutor::execute((int)$vrmakerspace->cmid, 'welcome', $question);
+        $result = external_api::clean_returnvalue(ask_tutor::execute_returns(), $result);
+        $this->assertStringNotContainsString('<script>', json_encode($result));
+
+        // Longer than the limit: refused on the server.
+        $this->expectException(\moodle_exception::class);
+        ask_tutor::execute((int)$vrmakerspace->cmid, 'welcome', str_repeat('<', tutorial::MAX_QUESTION_LENGTH + 1));
+    }
+
+    /**
+     * A question with a "<" or an "&" in it (sizes, comparisons, a tag the student read about) is asked as typed.
+     */
+    public function test_question_with_angle_bracket(): void {
+        $this->resetAfterTest();
+        $this->stub_ai();
+        [$vrmakerspace] = $this->setup_activity();
+
+        $question = 'Why is a radius<3 cm too thin & what does <b> mean?';
+        $result = ask_tutor::execute((int)$vrmakerspace->cmid, 'welcome', $question);
+        external_api::clean_returnvalue(ask_tutor::execute_returns(), $result);
+
+        $this->assertNotNull($this->sent);
+        $this->assertStringEndsWith($question, $this->sent->get_configuration('prompttext'));
+    }
+
+    /**
      * Refused for an empty question and for one over 500 characters.
      *
      * @param string $question the question

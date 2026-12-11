@@ -55,7 +55,9 @@ class ask_tutor extends external_api {
         return new external_function_parameters([
             'cmid' => new external_value(PARAM_INT, 'Course module id'),
             'step' => new external_value(PARAM_ALPHANUMEXT, 'The step the user is on', VALUE_DEFAULT, ''),
-            'question' => new external_value(PARAM_TEXT, 'The question, 1 to 500 characters'),
+            // PARAM_RAW: the student's own words, sent only as plain text to the AI provider and never shown as HTML.
+            // PARAM_TEXT strips tags, and validate_parameters() then refuses a question such as "is radius<3 too thin?".
+            'question' => new external_value(PARAM_RAW, 'The question, 1 to 500 characters'),
             'speak' => new external_value(
                 PARAM_BOOL,
                 'Also return the first sentence of the answer as audio from the site\'s speech services',
@@ -128,8 +130,9 @@ class ask_tutor extends external_api {
                 throw new \moodle_exception('error_tutoroffline', 'mod_vrmakerspace');
             }
             // The service refused this question only: this student is told, nobody else is affected.
+            // The provider's message may quote the question: it is shown as HTML in the student's error, so escape it.
             $message = trim((string)$response->get_errormessage());
-            throw new \moodle_exception('error_tutorfailed', 'mod_vrmakerspace', '', $message !== '' ? $message : '-');
+            throw new \moodle_exception('error_tutorfailed', 'mod_vrmakerspace', '', $message !== '' ? s($message) : '-');
         }
         tutorial::mark_ai_up();
         $data = $response->get_response_data();
