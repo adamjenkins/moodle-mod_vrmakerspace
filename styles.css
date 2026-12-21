@@ -1032,8 +1032,14 @@
     .mod_vrmakerspace-studio .mod_vrmakerspace-tray .form-control,
     .mod_vrmakerspace-studio .mod_vrmakerspace-tray .form-select,
     .mod_vrmakerspace-studio .mod_vrmakerspace-tray label,
-    .mod_vrmakerspace-studio .mod_vrmakerspace-tray .mod_vrmakerspace-sliderend {
+    .mod_vrmakerspace-studio .mod_vrmakerspace-tray .mod_vrmakerspace-sliderend,
+    .mod_vrmakerspace-studio .mod_vrmakerspace-tray .mod_vrmakerspace-molinfo {
         color: #f4f6f8;
+    }
+
+    /* "Done" in the light green "Saved" uses on the dark bar. */
+    .mod_vrmakerspace-studio .mod_vrmakerspace-tray .mod_vrmakerspace-moldone {
+        color: #7fe0a8;
     }
 
     .mod_vrmakerspace-studio.mod_vrmakerspace-phone .mod_vrmakerspace-hint {
@@ -1698,6 +1704,11 @@
     font-weight: 600;
 }
 
+/* On the dark docked tool bar, the light green "Saved" uses: #1a7f37 is too dark to read there. */
+.mod_vrmakerspace-studio.mod_vrmakerspace-docked .mod_vrmakerspace-toolbar .mod_vrmakerspace-moldone {
+    color: #7fe0a8;
+}
+
 .mod_vrmakerspace-studio .mod_vrmakerspace-formula sub,
 .mod_vrmakerspace-quickview .mod_vrmakerspace-formula sub {
     font-size: 0.75em;
@@ -1712,7 +1723,8 @@
 }
 
 /* The export menu's flat base option is a little wider than the menu's buttons. */
-.mod_vrmakerspace-studio .mod_vrmakerspace-printbase {
+/* Not under the studio: the export menu is moved to the page's body while it is open (toolbar-lazy). */
+.dropdown-menu .mod_vrmakerspace-printbase {
     min-width: 16rem;
     white-space: normal;
 }

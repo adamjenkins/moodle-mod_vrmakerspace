@@ -256,6 +256,20 @@ final class molecule_test extends \advanced_testcase {
     }
 
     /**
+     * With ChemJax, the formula is inline maths: a bare \cjx{} is display maths, drawn as a centred block on a line of its
+     * own, which put the grading page's formula under "Molecule:" instead of beside it (seen on the 5.3 site, 2026-12-22).
+     */
+    public function test_formula_html_chemjax_inline(): void {
+        $this->resetAfterTest();
+        // The filter off where it is installed, so the source the filter would read comes back as text.
+        if (class_exists('\filter_chemjax\text_filter')) {
+            filter_set_global_state('chemjax', TEXTFILTER_DISABLED);
+        }
+        $html = molecule::formula_html('C2H6O', \context_system::instance(), true);
+        $this->assertStringContainsString('\(\cjx{C_2H_6O}\)', $html);
+    }
+
+    /**
      * The grading page: a Molecule line for each piece of an activity with molecules (the formula of its latest version
      * and whether it matches the task), and none for an activity without them.
      */

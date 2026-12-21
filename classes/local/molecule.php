@@ -381,7 +381,8 @@ final class molecule {
      */
     public static function formula_html(string $formula, \context $context, bool $chemjax): string {
         if ($chemjax) {
-            return format_text('\cjx{' . self::chemjax_label($formula) . '}', FORMAT_HTML, ['context' => $context]);
+            // Inside \( \): a bare \cjx{} is display maths, a centred block of its own (filter_chemjax).
+            return format_text('\(\cjx{' . self::chemjax_label($formula) . '}\)', FORMAT_HTML, ['context' => $context]);
         }
         $html = '';
         preg_match_all('/([A-Z][a-z]?)(\d*)/', $formula, $matches, PREG_SET_ORDER);

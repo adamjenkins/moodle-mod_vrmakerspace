@@ -104,7 +104,9 @@ const base64 = (text) => {
 export const formulaNode = (formula, notation, chemjax) => {
     const span = document.createElement('span');
     if (chemjax) {
-        const source = '\\cjx{' + (notation || formulaLabel(formula)) + '}';
+        // Inside \( \): a bare \cjx{} is display maths, a centred block that would break the line (filter_chemjax engine.js
+        // segment()).
+        const source = '\\(\\cjx{' + (notation || formulaLabel(formula)) + '}\\)';
         span.className = 'filter-chemjax-formula';
         span.dataset.chemjax = base64(source);
         span.textContent = source;
@@ -207,6 +209,12 @@ export const createToolbar = (root, options) => {
     const moltaskstate = region(root, 'moltaskstate');
     const moltaskhint = region(root, 'moltaskhint');
     const printbase = region(root, 'exportprintbase');
+    // The export menu goes to the page's body while it is open: on the docked tool bar, backdrop-filter makes the bar the
+    // containing block of the menu's fixed position, so the menu landed off by the bar's corner, and the bar's overflow
+    // cut it off out of sight.
+    const exporttoggle = region(root, 'exportmenu');
+    const exportmenu = exporttoggle ? exporttoggle.nextElementSibling : null;
+    const exporthome = exportmenu ? exportmenu.parentNode : null;
     const printbasebox = region(root, 'exportprintbasebox');
     let messagetimer = null;
     let saving = false;
@@ -317,7 +325,8 @@ export const createToolbar = (root, options) => {
      */
     const onClick = (event) => {
         const button = event.target.closest('[data-action]');
-        if (!button || !root.contains(button) || button.disabled) {
+        const inmenu = exportmenu && exportmenu.contains(button);
+        if (!button || !(root.contains(button) || inmenu) || button.disabled) {
             return;
         }
         const action = button.dataset.action;
@@ -400,7 +409,22 @@ export const createToolbar = (root, options) => {
         event.stopPropagation();
     };
 
+    /** Lift the export menu out of the tool bar as it opens (before Bootstrap places it). */
+    const liftMenu = () => {
+        document.body.appendChild(exportmenu);
+    };
+
+    /** Put the export menu back in the tool bar once it has closed. */
+    const lowerMenu = () => {
+        exporthome.appendChild(exportmenu);
+    };
+
     root.addEventListener('click', onClick);
+    if (exportmenu) {
+        exportmenu.addEventListener('click', onClick);
+        exporttoggle.addEventListener('show.bs.dropdown', liftMenu);
+        exporttoggle.addEventListener('hidden.bs.dropdown', lowerMenu);
+    }
     if (printbasebox) {
         printbasebox.addEventListener('click', keepMenuOpen);
     }
@@ -783,6 +807,14 @@ export const createToolbar = (root, options) => {
         dispose: () => {
             root.removeEventListener('click', onClick);
             root.removeEventListener('input', onInput);
+            if (exportmenu) {
+                exportmenu.removeEventListener('click', onClick);
+                exporttoggle.removeEventListener('show.bs.dropdown', liftMenu);
+                exporttoggle.removeEventListener('hidden.bs.dropdown', lowerMenu);
+                if (exportmenu.parentNode !== exporthome) {
+                    exporthome.appendChild(exportmenu);
+                }
+            }
             if (printbasebox) {
                 printbasebox.removeEventListener('click', keepMenuOpen);
             }
