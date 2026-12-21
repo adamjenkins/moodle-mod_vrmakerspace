@@ -183,7 +183,8 @@ test('qadd refusals: noatom, valence, molfull', () => {
     const bench = new Bench();
     bench.refused({k: 'qadd', sh: 'C', ids: [12345]}, 'noatom');
     bench.ok({k: 'qadd', sh: 'H', ids: [], p: [0, 0, 0]});
-    const h = bench.id(1);
+    // Op 1 was the refused one, so the H is op 2's atom: take the index of the op that made it.
+    const h = bench.id(bench.i);
     bench.refused({k: 'qadd', sh: 'C', ids: [h], n: 2}, 'valence');
     bench.ok({k: 'qadd', sh: 'C', ids: [h]});
     bench.refused({k: 'qadd', sh: 'C', ids: [h]}, 'valence');
