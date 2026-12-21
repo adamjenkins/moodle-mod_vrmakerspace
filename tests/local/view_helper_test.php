@@ -30,12 +30,15 @@ final class view_helper_test extends \advanced_testcase {
      * start model's own name otherwise.
      */
     public function test_start_model_text(): void {
-        $this->assertSame('', view_helper::start_model_text((object)['methods' => 'molecule', 'startmodel' => 'empty']));
-        $this->assertSame(get_string('startmodel_emptymolecules', 'vrmakerspace'),
-            view_helper::start_model_text((object)['methods' => 'all', 'startmodel' => 'empty']));
-        $this->assertSame(get_string('startmodel_empty', 'vrmakerspace'),
-            view_helper::start_model_text((object)['methods' => 'model', 'startmodel' => 'empty']));
-        $this->assertSame(get_string('startmodel_lump', 'vrmakerspace'),
-            view_helper::start_model_text((object)['methods' => 'all', 'startmodel' => 'lump']));
+        $cases = [
+            ['molecule', 'empty', ''],
+            ['all', 'empty', get_string('startmodel_emptymolecules', 'vrmakerspace')],
+            ['model', 'empty', get_string('startmodel_empty', 'vrmakerspace')],
+            ['all', 'lump', get_string('startmodel_lump', 'vrmakerspace')],
+        ];
+        foreach ($cases as [$methods, $start, $expected]) {
+            $text = view_helper::start_model_text((object)['methods' => $methods, 'startmodel' => $start]);
+            $this->assertSame($expected, $text, "$methods, $start");
+        }
     }
 }
