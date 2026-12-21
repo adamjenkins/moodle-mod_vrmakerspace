@@ -39,6 +39,9 @@
  * - fill on bmo_edgenet.cc and bmo_create.cc (winding voted from the neighbouring faces);
  * - mirror on bmo_mirror.cc and bmo_symmetrize.cc (weld at the plane).
  *
+ * The molecule kinds (q*) add, bond, delete and fill atoms (molecule.js). No op moves an atom: an atom's stored
+ * position is the one the layout gives it when it is made, and the layout is derived from the graph.
+ *
  * Dependency-free apart from its engine siblings: it runs in a module Web Worker and in Node (node --test).
  *
  * @module     mod_vrmakerspace/engine/polyops
@@ -50,17 +53,18 @@
 import {HALF_PI, PI, R3, R4, R5, cos, sin} from './mathx.js';
 import {MAX_COORD_MESH, MAX_FACES, MAX_FACE_SIZE, MAX_OP_ELEMENTS, MAX_VERTS, edgeKey, elementId} from './polymesh.js';
 import {PRIM_SHAPES, addPrimitive, primitiveRefusal} from './polyprims.js';
+import {ELEMENTS, ELEMENT_DATA, MAX_ATOMS, bondLength, freeValence, layoutMolecule, usedValence} from './molecule.js';
 
 /** Every mesh kind. */
 export const MESH_KINDS = Object.freeze(['msel', 'mprim', 'mxf', 'mext', 'minset', 'mbevel', 'mloop', 'mmerge', 'mdel',
-    'mfill', 'mflip', 'mmirror', 'mbake']);
+    'mfill', 'mflip', 'mmirror', 'mbake', 'qadd', 'qbond', 'qdel', 'qfill']);
 
-/** The kinds that change the mesh and so belong to a stroke: all but msel. */
+/** The kinds that change the mesh (or the molecule) and so belong to a stroke: all but msel. */
 export const MESH_EDIT_KINDS = Object.freeze(MESH_KINDS.slice(1));
 
 /** Why an op can be refused. */
 export const MESH_REASONS = Object.freeze(['empty', 'needfaces', 'neededges', 'nonmanifold', 'badselection', 'limit',
-    'conflict']);
+    'conflict', 'valence', 'noatom', 'molfull']);
 
 /** Largest encoded mesh op in bytes. */
 export const MAX_MESH_BYTES = 1000;
@@ -303,6 +307,64 @@ function cleanTransform(obj, v) {
 }
 
 /**
+ * Cleans the keys of a molecule op into `v`.
+ *
+ * qadd: sh an element, ids [] or [anchor] (absent = []), n 1..3 only with an anchor, p only (and always)
+ * without one. qbond: ids two distinct atoms, n 1..3. qdel: ids (may be empty) and/or e, at least one.
+ * qfill: ids optional (absent = every atom).
+ *
+ * @param {object} obj Candidate op.
+ * @param {object} v Receives the values.
+ * @returns {boolean} False when a key is invalid.
+ */
+function cleanMolecule(obj, v) {
+    if (obj.ids !== undefined) {
+        v.ids = idsOf(obj.ids, MAX_ATOMS);
+        if (!v.ids) {
+            return false;
+        }
+    }
+    switch (obj.k) {
+        case 'qadd': {
+            if (ELEMENTS.indexOf(obj.sh) === -1 || (v.ids && v.ids.length > 1)) {
+                return false;
+            }
+            v.sh = obj.sh;
+            if (v.ids && v.ids.length === 1) {
+                if (obj.p !== undefined || (obj.n !== undefined && !intIn(obj.n, 1, 3))) {
+                    return false;
+                }
+                if (obj.n !== undefined) {
+                    v.n = obj.n;
+                }
+                return true;
+            }
+            if (obj.n !== undefined) {
+                return false;
+            }
+            v.p = vecIn(obj.p, R5, -MAX_COORD_MESH, MAX_COORD_MESH);
+            return v.p !== null;
+        }
+        case 'qbond':
+            if (!v.ids || v.ids.length !== 2 || v.ids[0] === v.ids[1] || !intIn(obj.n, 1, 3)) {
+                return false;
+            }
+            v.n = obj.n;
+            return true;
+        case 'qdel':
+            if (obj.e !== undefined) {
+                v.e = idsOf(obj.e, 2);
+                if (!v.e || v.e.length !== 2 || v.e[0] === v.e[1]) {
+                    return false;
+                }
+            }
+            return v.ids !== undefined || v.e !== undefined;
+        default:
+            return true;
+    }
+}
+
+/**
  * Cleans the keys of a kind into `v`.
  *
  * @param {object} obj Candidate op.
@@ -353,6 +415,11 @@ function cleanKeys(obj, v) {
                 v.n = obj.n;
             }
             return true;
+        case 'qadd':
+        case 'qbond':
+        case 'qdel':
+        case 'qfill':
+            return cleanMolecule(obj, v);
         case 'mmerge':
             if (obj.sm !== undefined) {
                 if (MERGE_VERBS.indexOf(obj.sm) === -1) {
@@ -2838,6 +2905,177 @@ function opBake(doc) {
 }
 
 /**
+ * A molecule with some atoms and bonds more, for laying out before they are made: the document's own Maps are
+ * not touched.
+ *
+ * @param {PolyDoc} doc The document.
+ * @param {Array<Array>} atoms New atoms [id, el, [x, y, z]].
+ * @param {number[][]} bonds New bonds [a, b, order].
+ * @returns {{atoms: Map<number, Array>, bonds: Map<string, number[]>}} The trial molecule.
+ */
+function trialMolecule(doc, atoms, bonds) {
+    const trial = {atoms: new Map(doc.atoms), bonds: new Map(doc.bonds)};
+    atoms.forEach(([id, el, p]) => trial.atoms.set(id, [el, p[0], p[1], p[2]]));
+    bonds.forEach(([a, b, order]) => trial.bonds.set(edgeKey(a, b), [order]));
+    return trial;
+}
+
+/**
+ * Where a new atom bonded to another is stored before the layout places it: one bond length along −x from its
+ * partner's laid-out place. It matters only when the new atom has the smallest id of its molecule, and so is
+ * its root: the partner then lands where it was.
+ *
+ * @param {Map<number, number[]>} layout The present layout.
+ * @param {PolyDoc} doc The document.
+ * @param {number} partner The atom it is bonded to.
+ * @param {string} el The new atom's element.
+ * @param {number} order The bond's order.
+ * @returns {number[]} [x, y, z].
+ */
+function provisionalPlace(layout, doc, partner, el, order) {
+    const at = layout.get(partner);
+    return [at[0] - bondLength(doc.atoms.get(partner)[0], el, order), at[1], at[2]];
+}
+
+/**
+ * A new atom id. Throws a refusal when it is taken.
+ *
+ * @param {PolyDoc} doc The document.
+ * @param {object} op The op.
+ * @param {number} n Counts the atoms the op makes.
+ * @returns {number} The id.
+ */
+function newAtomId(doc, op, n) {
+    const id = elementId(op.a, op.i, n);
+    if (doc.atoms.has(id) || doc.verts.has(id) || doc.faces.has(id)) {
+        throw new Refusal('conflict');
+    }
+    return id;
+}
+
+/**
+ * qadd: a new atom, bonded to the anchor at order n, or free at p.
+ *
+ * @param {PolyDoc} doc The document.
+ * @param {object} op The op.
+ * @returns {void}
+ */
+function opAtomAdd(doc, op) {
+    const anchor = op.ids && op.ids.length ? op.ids[0] : null;
+    const order = op.n || 1;
+    if (anchor !== null && !doc.atoms.has(anchor)) {
+        throw new Refusal('noatom');
+    }
+    if (doc.atoms.size >= MAX_ATOMS) {
+        throw new Refusal('molfull');
+    }
+    if (anchor !== null && (order > ELEMENT_DATA[op.sh].max
+            || usedValence(doc, anchor) + order > ELEMENT_DATA[doc.atoms.get(anchor)[0]].max)) {
+        throw new Refusal('valence');
+    }
+    const id = newAtomId(doc, op, 0);
+    if (anchor === null) {
+        doc.addAtom(id, op.sh, op.p);
+        return;
+    }
+    const start = provisionalPlace(layoutMolecule(doc), doc, anchor, op.sh, order);
+    const place = layoutMolecule(trialMolecule(doc, [[id, op.sh, start]], [[anchor, id, order]])).get(id);
+    doc.addAtom(id, op.sh, place);
+    doc.setBond(anchor, id, order);
+}
+
+/**
+ * qbond: creates the bond between two atoms or sets its order.
+ *
+ * @param {PolyDoc} doc The document.
+ * @param {object} op The op.
+ * @returns {void}
+ */
+function opBond(doc, op) {
+    const [a, b] = op.ids;
+    if (!doc.atoms.has(a) || !doc.atoms.has(b)) {
+        throw new Refusal('noatom');
+    }
+    const now = doc.bonds.get(edgeKey(a, b));
+    const current = now ? now[0] : 0;
+    [a, b].forEach((id) => {
+        if (usedValence(doc, id) - current + op.n > ELEMENT_DATA[doc.atoms.get(id)[0]].max) {
+            throw new Refusal('valence');
+        }
+    });
+    if (current !== op.n) {
+        doc.setBond(a, b, op.n);
+    }
+}
+
+/**
+ * qdel: deletes the named atoms (with their bonds) and the named bond.
+ *
+ * @param {PolyDoc} doc The document.
+ * @param {object} op The op.
+ * @returns {void}
+ */
+function opAtomDelete(doc, op) {
+    const atoms = [];
+    (op.ids || []).forEach((id) => {
+        if (doc.atoms.has(id) && atoms.indexOf(id) === -1) {
+            atoms.push(id);
+        }
+    });
+    const bond = op.e && doc.bonds.has(edgeKey(op.e[0], op.e[1])) ? op.e : null;
+    if (!atoms.length && !bond) {
+        throw new Refusal('empty');
+    }
+    if (bond) {
+        doc.delBond(bond[0], bond[1]);
+    }
+    atoms.forEach((id) => doc.delAtom(id));
+}
+
+/**
+ * qfill: gives each named atom (every atom when none is named) as many H as its free valence. New ids count
+ * from 0 in atom Map order, then slot order.
+ *
+ * @param {PolyDoc} doc The document.
+ * @param {object} op The op.
+ * @returns {void}
+ */
+function opFillHydrogen(doc, op) {
+    const named = op.ids ? new Set(op.ids) : null;
+    const plan = [];
+    let total = 0;
+    for (const id of doc.atoms.keys()) {
+        if (!named || named.has(id)) {
+            const free = freeValence(doc, id);
+            if (free > 0) {
+                plan.push([id, free]);
+                total += free;
+            }
+        }
+    }
+    if (!total) {
+        throw new Refusal('empty');
+    }
+    if (doc.atoms.size + total > MAX_ATOMS) {
+        throw new Refusal('molfull');
+    }
+    const layout = layoutMolecule(doc);
+    const atoms = [];
+    const bonds = [];
+    let n = 0;
+    plan.forEach(([parent, free]) => {
+        for (let k = 0; k < free; k++) {
+            const id = newAtomId(doc, op, n++);
+            atoms.push([id, 'H', provisionalPlace(layout, doc, parent, 'H', 1)]);
+            bonds.push([parent, id, 1]);
+        }
+    });
+    const placed = layoutMolecule(trialMolecule(doc, atoms, bonds));
+    atoms.forEach(([id]) => doc.addAtom(id, 'H', placed.get(id)));
+    bonds.forEach(([a, b]) => doc.setBond(a, b, 1));
+}
+
+/**
  * Applies a clean mesh op with an author to a document. A refused op changes nothing, and refusal is
  * deterministic, so every client refuses the same ops.
  *
@@ -2886,6 +3124,18 @@ export function applyMeshOp(doc, op) {
                 break;
             case 'mbake':
                 opBake(doc);
+                break;
+            case 'qadd':
+                opAtomAdd(doc, op);
+                break;
+            case 'qbond':
+                opBond(doc, op);
+                break;
+            case 'qdel':
+                opAtomDelete(doc, op);
+                break;
+            case 'qfill':
+                opFillHydrogen(doc, op);
                 break;
             default:
                 throw new Refusal('empty');

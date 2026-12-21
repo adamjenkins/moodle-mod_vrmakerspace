@@ -172,6 +172,10 @@ final class grading_helper {
         $current = $DB->get_records_menu('vrmakerspace_grades', ['vrmakerspaceid' => $vrmakerspace->id], '', 'userid, grade');
         $tracked = !empty($vrmakerspace->trackcontributions) && session_manager::is_group_work($vrmakerspace);
         $canmanage = has_capability('mod/vrmakerspace:managesessions', $context);
+        // Molecules: each piece's formula, read from its latest version, and whether it matches the task's formula.
+        $molecules = session_manager::has_molecules(session_manager::methods($vrmakerspace));
+        $target = $molecules ? (string)($vrmakerspace->moltarget ?? '') : '';
+        $chemjax = $molecules && molecule::chemjax_active($context);
 
         $sessions = array_map(fn($item) => $item['session'], $gradable);
         $latests = session_manager::latest_snapshots(array_keys($gradable));
@@ -238,6 +242,9 @@ final class grading_helper {
                 ) : '',
                 'managelinks' => $managelinks,
                 'hasmanagelinks' => !empty($managelinks),
+                // The latest version is one of this piece's (latest_snapshots() of the gradable sessions), read from this
+                // activity's context.
+                'molecule' => $molecules ? molecule::grading_cell($latest, $context, $target, $chemjax) : null,
             ];
         }
         return [
@@ -248,6 +255,7 @@ final class grading_helper {
             'sculptures' => $sculptures,
             'hassculptures' => !empty($sculptures),
             'tracked' => $tracked,
+            'hasmolecules' => $molecules,
         ];
     }
 }

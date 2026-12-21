@@ -16,8 +16,8 @@
 /**
  * The main-thread side of the engine: owns the module Web Worker that holds the signed distance field
  * and the mesh document, turns its chunk meshes into three.js meshes under the piece's group, draws the
- * mesh layer through a PolyView there, and gives the session and the studio a promise-based API over
- * the worker protocol.
+ * mesh layer through a PolyView and the molecule through a MolView there, and gives the session and the
+ * studio a promise-based API over the worker protocol.
  *
  * Every chunk is one Mesh whose geometry is updated in place: the vertex and index buffers grow
  * (by half again) only when a chunk needs more room than it has, so steady sculpting allocates
@@ -31,6 +31,7 @@
 
 import Log from 'core/log';
 import {createPolyView} from 'mod_vrmakerspace/polyview-lazy';
+import {createMolView} from 'mod_vrmakerspace/molview-lazy';
 
 /** Cells per chunk edge (contract §2). */
 const CHUNK = 16;
@@ -68,7 +69,7 @@ const toBuffer = (bytes) => {
  * @param {Object} parent THREE.Group the chunk meshes are added to (the sculpture-local frame).
  * @param {Object} material Material every chunk mesh uses.
  * @returns {Object} EngineClient {init, local, confirmed, promote, load, serialize, exportModel, stats,
- *     meshes, polydata, poly, preview, on, dispose}
+ *     meshes, polydata, poly, molecule, molview, preview, on, dispose}
  */
 export const createEngineClient = (workerurl, THREE, parent, material) => {
     const worker = new Worker(workerurl, {type: 'module'});
@@ -82,6 +83,10 @@ export const createEngineClient = (workerurl, THREE, parent, material) => {
     const poly = createPolyView(THREE, parent);
     /** @type {Object|null} the latest polymesh.renderData the worker posted */
     let polydata = null;
+    /** The view of the molecule. */
+    const molview = createMolView(THREE, parent);
+    /** @type {Object|null} the latest molecule data the worker posted (moleculeData, contract §5) */
+    let molecule = null;
     /** @type {Map<string, Set<Function>>} */
     const listeners = new Map();
     let nextid = 1;
@@ -292,6 +297,17 @@ export const createEngineClient = (workerurl, THREE, parent, material) => {
         emit('polymesh', polydata);
     };
 
+    /**
+     * Show the molecule's new data, which comes with every polymesh message.
+     *
+     * @param {Object|null|undefined} data moleculeData, or nothing from an engine without molecules.
+     */
+    const applyMolecule = (data) => {
+        molecule = data && typeof data === 'object' ? data : null;
+        molview.setData(molecule);
+        emit('molecule', molecule);
+    };
+
     /** Remove every chunk mesh. */
     const clearChunks = () => {
         Array.from(chunks.keys()).forEach(removeChunk);
@@ -371,6 +387,7 @@ export const createEngineClient = (workerurl, THREE, parent, material) => {
             applyChunks(data.chunks);
         } else if (data.type === 'polymesh') {
             applyPolymesh(data.data);
+            applyMolecule(data.molecule);
         } else if (data.type === 'meshrefused') {
             emit('meshrefused', {op: data.op, reason: data.reason});
         } else if (data.type === 'rejected') {
@@ -410,6 +427,8 @@ export const createEngineClient = (workerurl, THREE, parent, material) => {
             clearChunks();
             polydata = null;
             poly.setData(null);
+            molecule = null;
+            molview.setData(null);
             const snapshot = toBuffer(options.snapshot || null);
             // A copy of the uploaded model each time: the caller keeps its bytes for a restart.
             const upload = options.upload ? {bytes: toBuffer(options.upload.bytes), format: options.upload.format} : null;
@@ -477,9 +496,11 @@ export const createEngineClient = (workerurl, THREE, parent, material) => {
          * Export the display state as a printable or viewable file.
          *
          * @param {string} format 'stl', 'glb' or '3mf'.
+         * @param {Object} [options] {print: {base: boolean}}: base cuts a molecule flat at the bottom for printing.
          * @returns {Promise<Object>} {bytes: Uint8Array, report}
          */
-        exportModel: (format) => request({type: 'export', format: format}),
+        exportModel: (format, options) => request({type: 'export', format: format,
+            print: {base: !!(options && options.print && options.print.base)}}),
 
         /**
          * Sequence state and contributions.
@@ -506,6 +527,16 @@ export const createEngineClient = (workerurl, THREE, parent, material) => {
         poly: poly,
 
         /**
+         * The latest molecule data, for the molecule tools, the formula and the task. It is replaced, never changed.
+         *
+         * @returns {Object|null} {atoms, bonds, formula, complete, components, free, notation}, or null before any.
+         */
+        molecule: () => molecule,
+
+        /** The view of the molecule: {setData, setStyle, style (getter), setSelected, pick, meshes, dispose}. */
+        molview: molview,
+
+        /**
          * Show the result of an adjustable mesh tool while it is dragged. It is never sent to anyone.
          *
          * @param {Object|null} op The op with its author `a`, or null to stop showing it.
@@ -515,7 +546,8 @@ export const createEngineClient = (workerurl, THREE, parent, material) => {
         },
 
         /**
-         * Listen to an engine event: chunks, polymesh (the drawing data), meshrefused ({op, reason}), rejected, error.
+         * Listen to an engine event: chunks, polymesh (the drawing data), molecule (the molecule data), meshrefused
+         * ({op, reason}), rejected, error.
          *
          * @param {string} type Event type.
          * @param {Function} fn Listener.
@@ -545,6 +577,8 @@ export const createEngineClient = (workerurl, THREE, parent, material) => {
             clearChunks();
             polydata = null;
             poly.dispose();
+            molecule = null;
+            molview.dispose();
             listeners.clear();
         },
     };

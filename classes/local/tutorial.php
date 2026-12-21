@@ -250,8 +250,10 @@ final class tutorial {
      * @return bool
      */
     public static function step_applies(string $applies, string $methods): bool {
-        $sculpt = $methods !== session_manager::METHODS_MODEL;
-        $model = $methods !== session_manager::METHODS_SCULPT;
+        // Unknown ways of making are the default (both), as session_manager::clean_methods() makes them.
+        $methods = session_manager::clean_methods($methods);
+        $sculpt = session_manager::has_sculpt($methods);
+        $model = session_manager::has_model($methods);
         return match ($applies) {
             self::APPLIES_SCULPT => $sculpt,
             self::APPLIES_MODEL => $model,
@@ -262,7 +264,8 @@ final class tutorial {
 
     /**
      * Whether an activity's studio opens with a polygon mesh rather than clay (the studio's own rule, studio.js
-     * initialMethod()): modelling only, or both ways with the polygon cube to start from.
+     * initialMethod()): modelling only, or sculpting and modelling (with or without molecules) with the polygon cube
+     * to start from.
      *
      * @param \stdClass $vrmakerspace the vrmakerspace row
      * @return bool
@@ -276,7 +279,8 @@ final class tutorial {
             $methods,
             session_manager::clean_start_model((string)($vrmakerspace->startmodel ?? ''))
         );
-        return $methods === session_manager::METHODS_BOTH && $model === session_manager::MODEL_MESHCUBE;
+        return session_manager::has_sculpt($methods) && session_manager::has_model($methods)
+            && $model === session_manager::MODEL_MESHCUBE;
     }
 
     /**
@@ -296,7 +300,7 @@ final class tutorial {
                 $steps[] = $key;
             }
         }
-        if (!$modelfirst || $methods !== session_manager::METHODS_BOTH) {
+        if (!$modelfirst || !session_manager::has_sculpt($methods) || !session_manager::has_model($methods)) {
             return $steps;
         }
         $of = fn(string $applies) => array_values(array_filter($steps, fn($key) => self::STEPS[$key] === $applies));

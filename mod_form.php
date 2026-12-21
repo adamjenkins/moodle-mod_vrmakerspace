@@ -28,6 +28,7 @@ require_once($CFG->dirroot . '/course/moodleform_mod.php');
 require_once($CFG->dirroot . '/mod/vrmakerspace/lib.php');
 
 use mod_vrmakerspace\local\companion_manager;
+use mod_vrmakerspace\local\molecule;
 use mod_vrmakerspace\local\session_manager;
 use mod_vrmakerspace\local\tutorial;
 use mod_vrmakerspace\speech\registry;
@@ -61,6 +62,17 @@ class mod_vrmakerspace_mod_form extends moodleform_mod {
         $mform->addElement('select', 'methods', get_string('methods', 'vrmakerspace'), $methods);
         $mform->addHelpButton('methods', 'methods', 'vrmakerspace');
         $mform->setDefault('methods', session_manager::METHODS_BOTH);
+
+        // Molecules: a formula to build (Hill order on save), only for the ways of making that have molecules.
+        $mform->addElement('text', 'moltarget', get_string('moltarget', 'vrmakerspace'), ['size' => '20']);
+        $mform->setType('moltarget', PARAM_TEXT);
+        $mform->addHelpButton('moltarget', 'moltarget', 'vrmakerspace');
+        $mform->setDefault('moltarget', '');
+        foreach (session_manager::METHODS as $methods) {
+            if (!session_manager::has_molecules($methods)) {
+                $mform->hideIf('moltarget', 'methods', 'eq', $methods);
+            }
+        }
 
         $models = [];
         foreach (session_manager::START_MODELS as $model) {
@@ -291,7 +303,26 @@ class mod_vrmakerspace_mod_form extends moodleform_mod {
         if (session_manager::start_model_allowed($methods, $model)) {
             return '';
         }
-        return $methods === session_manager::METHODS_MODEL ? 'startmodel_needsmesh' : 'startmodel_needsclay';
+        return match ($methods) {
+            session_manager::METHODS_MODEL => 'startmodel_needsmesh',
+            session_manager::METHODS_MOLECULE => 'startmodel_needsnothing',
+            default => 'startmodel_needsclay',
+        };
+    }
+
+    /**
+     * What is wrong with a molecule to build: a formula the engine's parser does not read (molecule::parse_formula()).
+     * Without molecules in the ways of making the field is hidden and not saved, so it is not checked.
+     *
+     * @param string $methods the ways of making, as submitted
+     * @param string $target the formula, as submitted
+     * @return string the lang string key of the error, or '' when the formula is fine or empty
+     */
+    public static function moltarget_error(string $methods, string $target): string {
+        if (!session_manager::has_molecules(session_manager::clean_methods($methods))) {
+            return '';
+        }
+        return molecule::valid_target($target) ? '' : 'moltargetinvalid';
     }
 
     /**
@@ -330,7 +361,7 @@ class mod_vrmakerspace_mod_form extends moodleform_mod {
 
     /**
      * Validate the form: grades are points only; the companion service needs its plugin; the starting
-     * model must suit the ways of making; an uploaded starting model needs its file.
+     * model must suit the ways of making; an uploaded starting model needs its file; a molecule to build is a formula.
      *
      * @param array $data submitted data
      * @param array $files submitted files
@@ -357,6 +388,10 @@ class mod_vrmakerspace_mod_form extends moodleform_mod {
             if (!$models) {
                 $errors['startmodelfile'] = get_string('startmodelfile_required', 'vrmakerspace');
             }
+        }
+        $targeterror = self::moltarget_error((string)($data['methods'] ?? ''), (string)($data['moltarget'] ?? ''));
+        if ($targeterror !== '') {
+            $errors['moltarget'] = get_string($targeterror, 'vrmakerspace');
         }
         // The tutor's AI needs core's per-activity "Generate text" AI tool: without it, it silently answers from the tour.
         $aioff = (isset($data['enableaitools']) && empty($data['enableaitools']))

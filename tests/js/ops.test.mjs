@@ -258,9 +258,11 @@ test('the mesh kinds share the op stream: cleanOp hands them over, and they have
         assert.ok(KINDS.includes(k), k + ' is a kind');
         assert.equal(isStrokeKind(k), false, k + ' does not touch the field');
     });
-    assert.equal(MESH_KINDS.length, 13);
-    assert.deepEqual(KINDS.filter((k) => k[0] === 'm').sort(), Array.from(MESH_KINDS).sort(), 'the two lists agree');
-    assert.equal(MESH_EDIT_KINDS.length, 12);
+    // 13 mesh kinds and the 4 molecule kinds (qadd, qbond, qdel, qfill), which live in the mesh layer.
+    assert.equal(MESH_KINDS.length, 17);
+    assert.deepEqual(KINDS.filter((k) => k[0] === 'm' || k[0] === 'q').sort(), Array.from(MESH_KINDS).sort(),
+        'the two lists agree');
+    assert.equal(MESH_EDIT_KINDS.length, 16);
     assert.equal(MESH_EDIT_KINDS.includes('msel'), false);
     const samples = [
         {k: 'msel', a: 'u1', i: 1, sm: 'all'},

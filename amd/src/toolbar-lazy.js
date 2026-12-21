@@ -17,10 +17,14 @@
  * The studio toolbar (templates/studio.mustache): the method switch, the Sculpt panel (tool buttons
  * with aria-pressed, the mirror switch, the shape tools' shape and letters, shown while a shape tool is
  * chosen, brush size and strength sliders), the Model panel (select modes and commands, the shapes menu,
- * tools, axis lock, segments, one-shot commands, the confirmation of Turn into clay), undo and redo, save
- * now, the export menu, Enter VR, full screen, the Tutorial button (tutorial mode only), the keyboard help of
- * the method in use, and the status region (a polite live region) with the connection state and the latest
- * message.
+ * tools, axis lock, segments, one-shot commands, the confirmation of Turn into clay), the Molecules panel (the
+ * tray of elements, bond orders, Add hydrogens, Delete atom, ball and stick or space filling, the live formula and
+ * the task line), undo and redo, save now, the export menu (with the flat base for 3D printing), Enter VR, full
+ * screen, the Tutorial button (tutorial mode only), the keyboard help of the method in use, and the status region
+ * (a polite live region) with the connection state and the latest message.
+ *
+ * The formula is drawn by ChemJax where filter_chemjax is active (the RELATIONS.md placeholder, then
+ * notifyFilterContentUpdated), otherwise as plain text with the counts in <sub>, built from DOM nodes.
  *
  * The toolbar only binds to the markup the template rendered; every label comes from the template
  * or from the strings the studio loaded.
@@ -31,7 +35,13 @@
  */
 
 import Log from 'core/log';
+import {notifyFilterContentUpdated} from 'core_filters/events';
 import {segmentsLabelKey} from 'mod_vrmakerspace/guide-lazy';
+import {formulaLabel, formulaParts, targetStatus} from 'mod_vrmakerspace/moltools-lazy';
+import {cssColour, darkElement} from 'mod_vrmakerspace/molinput-lazy';
+
+/** The methods there are. */
+const METHODS = ['sculpt', 'model', 'molecule'];
 
 /**
  * Find one element of the studio by its data-region.
@@ -70,20 +80,94 @@ const press = (root, action, isChosen) => {
 };
 
 /**
+ * Base64 of a text's UTF-8 bytes, as filter_chemjax writes data-chemjax.
+ *
+ * @param {string} text The text.
+ * @returns {string}
+ */
+const base64 = (text) => {
+    let binary = '';
+    new TextEncoder().encode(String(text)).forEach((byte) => {
+        binary += String.fromCharCode(byte);
+    });
+    return window.btoa(binary);
+};
+
+/**
+ * A formula as DOM nodes: a ChemJax placeholder, or plain text with the counts in <sub>.
+ *
+ * @param {string} formula Hill formula, such as 'C2H6O'.
+ * @param {string|null} notation ChemJax notation of the structure, or null to use the formula.
+ * @param {boolean} chemjax Whether ChemJax draws it.
+ * @returns {HTMLElement}
+ */
+export const formulaNode = (formula, notation, chemjax) => {
+    const span = document.createElement('span');
+    if (chemjax) {
+        const source = '\\cjx{' + (notation || formulaLabel(formula)) + '}';
+        span.className = 'filter-chemjax-formula';
+        span.dataset.chemjax = base64(source);
+        span.textContent = source;
+        return span;
+    }
+    span.className = 'mod_vrmakerspace-formula';
+    formulaParts(formula).forEach((part) => {
+        if (part.sub) {
+            const sub = document.createElement('sub');
+            sub.textContent = part.text;
+            span.appendChild(sub);
+        } else {
+            span.appendChild(document.createTextNode(part.text));
+        }
+    });
+    return span;
+};
+
+/**
+ * Put a string into an element, with a node in place of its {$a}.
+ *
+ * @param {HTMLElement} element The element; what it held goes.
+ * @param {string} template The string.
+ * @param {Node|string} value The node, or text, for {$a}.
+ */
+export const fillNodes = (element, template, value) => {
+    element.textContent = '';
+    const pieces = String(template || '').split('{$a}');
+    pieces.forEach((piece, n) => {
+        if (piece !== '') {
+            element.appendChild(document.createTextNode(piece));
+        }
+        if (n < pieces.length - 1) {
+            element.appendChild(typeof value === 'string' ? document.createTextNode(value) : value.cloneNode(true));
+        }
+    });
+};
+
+/**
  * Bind the toolbar.
  *
  * @param {HTMLElement} root Studio root element.
- * @param {Object} options {strings, tools (null when read-only), handlers: {save(), exportModel(format), vr(),
- *     fullscreen(), method(name), addShape(shape), selectLoop(), askBake(), confirmBake(), cancelBake(), tutorial()}}
- * @returns {Object} {refresh(), setTools(tools), setModel(model), setMethods(names), setMethod(name), setOpenEdges(count),
- *     showBakeConfirm(visible), setStatus(text), message(text, timeout), setVr(available, active), setFullscreen(active),
- *     setSaving(saving), setSaveAllowed(allowed), setTutorial(open), dispose()}
+ * @param {Object} options {strings, tools (null when read-only), handlers: {save(), exportModel(format, {print: {base}}),
+ *     vr(), fullscreen(), method(name), addShape(shape), selectLoop(), askBake(), confirmBake(), cancelBake(), tutorial(),
+ *     molStyle(style)}}
+ * @returns {Object} {refresh(), setTools(tools), setModel(model), setMolecules(mol, {target, chemjax}),
+ *     showMolecule(data), setMethods(names), setMethod(name), setOpenEdges(count), showBakeConfirm(visible),
+ *     setStatus(text), message(text, timeout), setVr(available, active), setFullscreen(active), setSaving(saving),
+ *     setSaveAllowed(allowed), setTutorial(open), dispose()}
  */
 export const createToolbar = (root, options) => {
     const strings = options.strings || {};
     let tools = options.tools || null;
     /** @type {Object|null} the modelling tools, in an activity that has the Model method */
     let model = null;
+    /** @type {Object|null} the molecule tools, in an activity that has the Molecules method */
+    let mol = null;
+    /** The teacher's molecule target (config.moltarget), and whether ChemJax draws formulas. */
+    let moltarget = '';
+    let chemjax = false;
+    let molstyle = 'ball';
+    /** What the formula and task regions show now, so they are only written when it changes. */
+    let molshown = null;
     let method = 'sculpt';
     let vravailable = false;
     const handlers = options.handlers || {};
@@ -114,6 +198,16 @@ export const createToolbar = (root, options) => {
     const segmentslabel = region(root, 'segmentslabel');
     const openedges = region(root, 'openedges');
     const bakeconfirm = region(root, 'bakeconfirm');
+    const molpanel = region(root, 'molpanel');
+    const molhelp = region(root, 'molhelp');
+    const vrmolhelp = region(root, 'vrmolhelp');
+    const molformula = region(root, 'molformula');
+    const moltask = region(root, 'moltask');
+    const moltasktarget = region(root, 'moltasktarget');
+    const moltaskstate = region(root, 'moltaskstate');
+    const moltaskhint = region(root, 'moltaskhint');
+    const printbase = region(root, 'exportprintbase');
+    const printbasebox = region(root, 'exportprintbasebox');
     let messagetimer = null;
     let saving = false;
     let saveallowed = true;
@@ -168,6 +262,31 @@ export const createToolbar = (root, options) => {
         bakecancel: () => run('cancelBake'),
     };
 
+    /** The Molecules panel's buttons: data-action -> what a click does. */
+    const MOL_ACTIONS = {
+        molelement: (button) => {
+            const el = button.dataset.element;
+            if (mol.armed && mol.element === el) {
+                mol.setArmed(false);
+            } else {
+                mol.setElement(el);
+                mol.setArmed(true);
+            }
+        },
+        molorder: (button) => mol.setOrder(Number(button.dataset.order)),
+        molfill: () => mol.fill(),
+        moldelete: () => {
+            if (mol.selected !== null) {
+                mol.remove({atoms: [mol.selected], bond: null});
+            }
+        },
+        molstyle: (button) => {
+            molstyle = button.dataset.style === 'space' ? 'space' : 'ball';
+            run('molStyle', molstyle);
+            refreshMol();
+        },
+    };
+
     /**
      * Whether a tool gesture is going on: nothing changes under it, undo included.
      *
@@ -202,6 +321,12 @@ export const createToolbar = (root, options) => {
             return;
         }
         const action = button.dataset.action;
+        if (MOL_ACTIONS[action]) {
+            if (mol) {
+                MOL_ACTIONS[action](button);
+            }
+            return;
+        }
         if (MODEL_ACTIONS[action]) {
             if (model && !busy()) {
                 MODEL_ACTIONS[action](button);
@@ -223,7 +348,7 @@ export const createToolbar = (root, options) => {
                 break;
             case 'export':
                 event.preventDefault();
-                run('exportModel', button.dataset.format);
+                run('exportModel', button.dataset.format, {print: {base: !!(printbase && printbase.checked)}});
                 break;
             case 'vr':
                 run('vr');
@@ -266,7 +391,24 @@ export const createToolbar = (root, options) => {
         }
     };
 
+    /**
+     * A click on the flat base option stays in the export menu: the menu does not close under it.
+     *
+     * @param {MouseEvent} event The event.
+     */
+    const keepMenuOpen = (event) => {
+        event.stopPropagation();
+    };
+
     root.addEventListener('click', onClick);
+    if (printbasebox) {
+        printbasebox.addEventListener('click', keepMenuOpen);
+    }
+    // The tray's buttons wear their elements' colours.
+    root.querySelectorAll('[data-action="molelement"]').forEach((button) => {
+        button.style.setProperty('--mod-vrmakerspace-element', cssColour(button.dataset.element));
+        button.classList.toggle('mod_vrmakerspace-moldark', darkElement(button.dataset.element));
+    });
     // On the root, not the toolbar: on a phone the tools move into the tray over the 3D view (mod_vrmakerspace/guide-lazy).
     root.addEventListener('input', onInput);
 
@@ -299,9 +441,80 @@ export const createToolbar = (root, options) => {
         }
     };
 
+    /** Show the molecule tools' state: the armed element, the bond order, the style and whether Delete can act. */
+    function refreshMol() {
+        press(root, 'molstyle', (button) => button.dataset.style === molstyle);
+        if (!mol) {
+            return;
+        }
+        press(root, 'molelement', (button) => mol.armed && button.dataset.element === mol.element);
+        press(root, 'molorder', (button) => Number(button.dataset.order) === mol.order);
+        root.querySelectorAll('[data-action="moldelete"]').forEach((button) => {
+            button.disabled = mol.selected === null;
+        });
+    }
+
+    /**
+     * Show the formula and the task for new molecule data.
+     *
+     * @param {Object|null} data The engine's molecule data.
+     */
+    const showMolecule = (data) => {
+        const formula = data && typeof data.formula === 'string' ? data.formula : '';
+        const notation = data && typeof data.notation === 'string' && data.notation ? data.notation : null;
+        const status = targetStatus(data, moltarget);
+        const key = JSON.stringify([formula, notation, status.target, status.match, status.components, status.free]);
+        if (key === molshown) {
+            return;
+        }
+        molshown = key;
+        const drawn = [];
+        if (molformula) {
+            if (formula === '') {
+                molformula.textContent = strings.molempty || '';
+            } else {
+                fillNodes(molformula, strings.molformula, formulaNode(formula, notation, chemjax));
+                drawn.push(molformula);
+            }
+        }
+        show(moltask, !!status.target);
+        if (status.target && moltasktarget) {
+            fillNodes(moltasktarget, strings.moltask, formulaNode(status.target, null, chemjax));
+            drawn.push(moltasktarget);
+        }
+        if (status.target && moltaskstate) {
+            if (formula === '') {
+                moltaskstate.textContent = '';
+            } else {
+                fillNodes(moltaskstate, status.match ? strings.moltask_done : strings.moltask_notyet,
+                    formulaNode(formula, null, chemjax));
+                drawn.push(moltaskstate);
+            }
+            moltaskstate.classList.toggle('mod_vrmakerspace-moldone', status.match);
+        }
+        if (status.target && moltaskhint) {
+            const hints = [];
+            if (status.components > 1) {
+                hints.push(String(strings.moltask_parts || '').split('{$a}').join(String(status.components)));
+            }
+            if (status.free > 0) {
+                hints.push(String(strings.molfree || '').split('{$a}').join(String(status.free)));
+            }
+            moltaskhint.textContent = status.match ? '' : hints.join(' ');
+        }
+        if (chemjax && drawn.length) {
+            try {
+                notifyFilterContentUpdated(drawn);
+            } catch (e) {
+                Log.debug(e);
+            }
+        }
+    };
+
     /** Show the tools' state: pressed tool, sliders, undo and redo. */
     const refresh = () => {
         refreshModel();
+        refreshMol();
         if (!tools) {
             return;
         }
@@ -336,13 +549,18 @@ export const createToolbar = (root, options) => {
     /** Show the panel and the keyboard help of the method in use. */
     const refreshMethod = () => {
         const modelling = method === 'model';
+        const sculpting = method === 'sculpt';
+        const molecules = method === 'molecule';
         press(root, 'method', (button) => button.dataset.method === method);
-        show(sculptpanel, !modelling);
+        show(sculptpanel, sculpting);
         show(modelpanel, modelling);
-        show(sculpthelp, !modelling);
+        show(molpanel, molecules);
+        show(sculpthelp, sculpting);
         show(modelhelp, modelling);
-        show(vrhelp, vravailable && !modelling);
+        show(molhelp, molecules);
+        show(vrhelp, vravailable && sculpting);
         show(vrmodelhelp, vravailable && modelling);
+        show(vrmolhelp, vravailable && molecules);
         show(openedges, modelling && !!openedges && openedges.textContent !== '');
     };
 
@@ -381,9 +599,36 @@ export const createToolbar = (root, options) => {
         },
 
         /**
+         * Bind the molecule tools once the session has started.
+         *
+         * @param {Object|null} value Molecule tools, or null when the activity or the viewer has none.
+         * @param {Object} [settings] {target: config.moltarget, chemjax: whether ChemJax draws formulas}
+         */
+        setMolecules: (value, settings) => {
+            mol = value || null;
+            moltarget = settings && typeof settings.target === 'string' ? settings.target : '';
+            chemjax = !!(settings && settings.chemjax);
+            molshown = null;
+            refresh();
+            showMolecule(mol ? mol.data : null);
+        },
+
+        showMolecule: showMolecule,
+
+        /**
+         * Show the molecule's style as chosen (when VR changes it).
+         *
+         * @param {string} style 'ball' or 'space'.
+         */
+        setMolStyle: (style) => {
+            molstyle = style === 'space' ? 'space' : 'ball';
+            refreshMol();
+        },
+
+        /**
          * Say which methods the activity allows: the switch only shows when there is a choice.
          *
-         * @param {string[]} names 'sculpt', 'model' or both.
+         * @param {string[]} names Some of 'sculpt', 'model' and 'molecule'.
          */
         setMethods: (names) => {
             const list = Array.isArray(names) ? names : [];
@@ -393,10 +638,10 @@ export const createToolbar = (root, options) => {
         /**
          * Show a method as the one in use.
          *
-         * @param {string} name 'sculpt' or 'model'.
+         * @param {string} name 'sculpt', 'model' or 'molecule'.
          */
         setMethod: (name) => {
-            method = name === 'model' ? 'model' : 'sculpt';
+            method = METHODS.includes(name) ? name : 'sculpt';
             refreshMethod();
         },
 
@@ -538,6 +783,9 @@ export const createToolbar = (root, options) => {
         dispose: () => {
             root.removeEventListener('click', onClick);
             root.removeEventListener('input', onInput);
+            if (printbasebox) {
+                printbasebox.removeEventListener('click', keepMenuOpen);
+            }
             if (messagetimer) {
                 window.clearTimeout(messagetimer);
             }

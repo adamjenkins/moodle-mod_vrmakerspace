@@ -21,9 +21,10 @@
  * applies the R3/R4/R5 rounding (idempotent) and checks every range; ops come from other people's
  * browsers, so nothing else is ever trusted.
  *
- * The polygon modelling kinds (m*, polyops.js) share the op stream: cleanOp() hands them to
- * polyops.cleanMeshOp(), which adds the keys md, sm, ids, e, n, sc and allows 1000 bytes. They are not stroke
- * kinds here: they have no footprint and do not touch the field (engine.js applies them to the mesh layer).
+ * The polygon modelling kinds (m*, polyops.js) and the molecule kinds (q*, the same module) share the op
+ * stream: cleanOp() hands them to polyops.cleanMeshOp(), which adds the keys md, sm, ids, e, n, sc and allows
+ * 1000 bytes. They are not stroke kinds here: they have no footprint and do not touch the field (engine.js
+ * applies them to the mesh layer).
  *
  * Field updates (all deterministic, see mathx.js), with falloff w(t) = (1 − t²)², t = |q − p| / r:
  * - add:    d ← d + st · (smin(d, |q − p| − r, k) − d), k = 0.25 r (polynomial smooth union);
@@ -63,7 +64,7 @@ export const STROKE_KINDS = Object.freeze(['add', 'carve', 'smooth', 'grab', 'tw
  * imported, so that this module can be evaluated first or second whichever of the two a program imports first.
  */
 const MESH_KIND_NAMES = Object.freeze(['msel', 'mprim', 'mxf', 'mext', 'minset', 'mbevel', 'mloop', 'mmerge', 'mdel',
-    'mfill', 'mflip', 'mmirror', 'mbake']);
+    'mfill', 'mflip', 'mmirror', 'mbake', 'qadd', 'qbond', 'qdel', 'qfill']);
 
 /** Every op kind: the clay kinds, the kinds both layers share and the mesh kinds. */
 export const KINDS = Object.freeze(STROKE_KINDS.concat(['end', 'undo', 'redo', 'lock', 'unlock', 'save', 'hz'], MESH_KIND_NAMES));

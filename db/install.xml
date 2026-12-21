@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<XMLDB PATH="mod/vrmakerspace/db" VERSION="20261118" COMMENT="XMLDB file for Moodle mod/vrmakerspace"
+<XMLDB PATH="mod/vrmakerspace/db" VERSION="20261222" COMMENT="XMLDB file for Moodle mod/vrmakerspace"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:noNamespaceSchemaLocation="../../../lib/xmldb/xmldb.xsd"
 >
@@ -11,7 +11,8 @@
         <FIELD NAME="name" TYPE="char" LENGTH="255" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="intro" TYPE="text" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="introformat" TYPE="int" LENGTH="4" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
-        <FIELD NAME="methods" TYPE="char" LENGTH="10" NOTNULL="true" DEFAULT="both" SEQUENCE="false" COMMENT="Ways of making: both, sculpt or model"/>
+        <FIELD NAME="methods" TYPE="char" LENGTH="10" NOTNULL="true" DEFAULT="both" SEQUENCE="false" COMMENT="Ways of making: both (sculpt and model), sculpt, model, molecule, or all (sculpt, model and molecule)"/>
+        <FIELD NAME="moltarget" TYPE="char" LENGTH="40" NOTNULL="false" SEQUENCE="false" COMMENT="Molecules: the formula to build, in Hill order (C2H6O); empty for free building"/>
         <FIELD NAME="startmodel" TYPE="char" LENGTH="20" NOTNULL="true" DEFAULT="lump" SEQUENCE="false" COMMENT="Starting model: lump, sphere, cube, meshcube, empty or upload (the file in the startmodel file area)"/>
         <FIELD NAME="workmode" TYPE="int" LENGTH="2" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="0 = one piece per user, 1 = one shared piece per group"/>
         <FIELD NAME="connectmode" TYPE="char" LENGTH="10" NOTNULL="true" DEFAULT="pair" SEQUENCE="false" COMMENT="Group work: pair (built in, two people) or companion (the companion service)"/>

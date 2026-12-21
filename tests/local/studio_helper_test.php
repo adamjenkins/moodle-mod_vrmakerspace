@@ -111,19 +111,62 @@ final class studio_helper_test extends \advanced_testcase {
      * Which controls the template shows for each of the ways of making.
      */
     public function test_methods_context(): void {
+        $keys = ['methods', 'cansculpt', 'canmodel', 'canmolecule', 'showmethodswitch', 'modelfirst', 'moleculefirst'];
+        $context = fn(...$values): array => array_combine($keys, $values);
         $this->assertSame(
-            ['methods' => 'both', 'cansculpt' => true, 'canmodel' => true, 'showmethodswitch' => true, 'modelfirst' => false],
+            $context('both', true, true, false, true, false, false),
             studio_helper::methods_context('both', 'lump')
         );
         $this->assertTrue(studio_helper::methods_context('both', 'meshcube')['modelfirst']);
         $this->assertSame(
-            ['methods' => 'sculpt', 'cansculpt' => true, 'canmodel' => false, 'showmethodswitch' => false, 'modelfirst' => false],
+            $context('sculpt', true, false, false, false, false, false),
             studio_helper::methods_context('sculpt', 'meshcube')
         );
         $this->assertSame(
-            ['methods' => 'model', 'cansculpt' => false, 'canmodel' => true, 'showmethodswitch' => false, 'modelfirst' => true],
+            $context('model', false, true, false, false, true, false),
             studio_helper::methods_context('model', 'empty')
         );
+        $this->assertSame(
+            $context('molecule', false, false, true, false, false, true),
+            studio_helper::methods_context('molecule', 'empty')
+        );
+        $this->assertSame(
+            $context('all', true, true, true, true, false, false),
+            studio_helper::methods_context('all', 'lump')
+        );
+        $this->assertTrue(studio_helper::methods_context('all', 'meshcube')['modelfirst']);
+    }
+
+    /**
+     * Molecules: the task's formula reaches the studio in Hill order, only when the activity has molecules; ChemJax is
+     * off when its filter is not installed or not on.
+     */
+    public function test_molecule_config(): void {
+        $this->resetAfterTest();
+        [$vrmakerspace, $cm, $context, $student] = $this->make_activity(['methods' => 'all', 'moltarget' => 'O H6 C2']);
+        $this->setUser($student);
+        $this->assertSame('C2H6O', $vrmakerspace->moltarget);
+
+        $resolved = studio_helper::resolve($vrmakerspace, $cm, $context, (int)$student->id, 0, 0);
+        $config = studio_helper::config($vrmakerspace, $context, $student, $resolved);
+        $this->assertSame('all', $config['methods']);
+        $this->assertSame('C2H6O', $config['moltarget']);
+        $this->assertSame(molecule::chemjax_active($context), $config['chemjax']);
+        if (!class_exists('\\filter_chemjax\\text_filter')) {
+            $this->assertFalse($config['chemjax']);
+        }
+
+        // A target left from before the ways of making changed does not reach a studio without molecules.
+        $vrmakerspace->methods = 'both';
+        $config = studio_helper::config($vrmakerspace, $context, $student, $resolved);
+        $this->assertSame('', $config['moltarget']);
+
+        // Molecules only: the piece starts from nothing.
+        [$molecules, $cm, $context, $student] = $this->make_activity(['methods' => 'molecule', 'startmodel' => 'lump']);
+        $this->assertSame('empty', $molecules->startmodel);
+        $resolved = studio_helper::resolve($molecules, $cm, $context, (int)$student->id, 0, 0);
+        $config = studio_helper::config($molecules, $context, $student, $resolved);
+        $this->assertSame(['molecule', 'empty', ''], [$config['methods'], $config['model'], $config['moltarget']]);
     }
 
     /**

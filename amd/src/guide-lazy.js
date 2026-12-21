@@ -189,13 +189,14 @@ export const segmentsLabelKey = (action) => (SEGMENT_ACTIONS.includes(action) ? 
 /**
  * Which next-step tip shows, if any.
  *
- * @param {Object} state {method: 'sculpt'|'model', changes: number (own changes this visit), selected: number (items
+ * @param {Object} state {method: 'sculpt'|'model'|'molecule', changes: number (own changes this visit), selected: number (items
  *     picked), emptystart: boolean, meshstart: boolean (a polygon cube, no clay), closed: boolean}
  * @returns {string} 'clay', 'claydone', 'clayempty', 'claymesh', 'shapespick', 'shapesact', 'shapesdone', 'shapesempty' or ''
  *     for none.
  */
 export const tipFor = (state) => {
-    if (state.closed || state.changes >= TIP_CHANGES) {
+    // Molecules has its own line in its panel (molempty, the task): no tip over the piece.
+    if (state.closed || state.changes >= TIP_CHANGES || state.method === 'molecule') {
         return '';
     }
     if (state.method === 'model') {
@@ -273,6 +274,7 @@ export const createGuide = (root, options) => {
     const members = region('members');
     const modelscroll = region('modelscroll');
     const modelpanel = region('modelpanel');
+    const molpanel = region('molpanel');
     const moretools = root.querySelector('[data-action="moretools"]');
     const helppanel = region('helppanel');
     const helpbutton = root.querySelector('.mod_vrmakerspace-helpbutton');
@@ -408,7 +410,7 @@ export const createGuide = (root, options) => {
         if (!tray || !toolbar) {
             return;
         }
-        [sculptpanel, modelscroll, filegroup].forEach((panel) => {
+        [sculptpanel, modelscroll, molpanel, filegroup].forEach((panel) => {
             if (!panel) {
                 return;
             }
@@ -593,12 +595,13 @@ export const createGuide = (root, options) => {
         /**
          * Follow the method in use.
          *
-         * @param {string} name 'sculpt' or 'model'.
+         * @param {string} name 'sculpt', 'model' or 'molecule'.
          */
         setMethod: (name) => {
-            method = name === 'model' ? 'model' : 'sculpt';
+            method = name === 'model' || name === 'molecule' ? name : 'sculpt';
             root.classList.toggle('mod_vrmakerspace-method-model', method === 'model');
-            root.classList.toggle('mod_vrmakerspace-method-sculpt', method !== 'model');
+            root.classList.toggle('mod_vrmakerspace-method-sculpt', method === 'sculpt');
+            root.classList.toggle('mod_vrmakerspace-method-molecule', method === 'molecule');
             if (modelscroll) {
                 modelscroll.classList.toggle('d-none', method !== 'model');
             }

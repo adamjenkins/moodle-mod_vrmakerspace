@@ -45,6 +45,17 @@
  * - hands: a pinch is the trigger;
  * - a shape from the palette appears at the hand.
  *
+ * Controls when building molecules (only through mod_vrmakerspace/moltools-lazy), the left hand as above:
+ * - the palette's Molecules page arms an element and the bond order, adds hydrogens, deletes the selected atom and
+ *   switches between ball and stick and space filling; A and B step through the elements;
+ * - a sphere at the tip in the armed element's colour marks the reach, and what the trigger would act on is marked
+ *   in bright green: the nearest atom within 3 cm of the tip, else a bond within 1.5 cm, else (controllers only)
+ *   the atom or bond the controller points at (the engine client's MolView picks along the ray);
+ * - the right trigger on an atom bonds a new atom of the armed element to it, on a bond makes it double or triple,
+ *   and on empty space starts a free atom at the tip;
+ * - the right grip on an atom selects it (on empty space it lets go); Delete atom on the palette removes it;
+ * - hands: a pinch is the trigger.
+ *
  * Talking to the tutor (tutorial mode, only when the onTalk option is given): pressing either thumbstick in
  * (button 3, which nothing else uses: A, B, X and Y are taken) and holding it is push to talk; onTalk(true) when
  * the first is pressed, onTalk(false) when the last is let go or VR ends. Tracked hands have no buttons for it.
@@ -68,7 +79,7 @@
 import Log from 'core/log';
 import {createXr, detect} from 'vrroomruntime_builtin/xr';
 import {pickNear, pickRay} from 'mod_vrmakerspace/polypick-lazy';
-import {createPalette, ACTIONS, TOOLS, SIZE_MIN, SIZE_MAX} from 'mod_vrmakerspace/vrpalette-lazy';
+import {createPalette, ACTIONS, TOOLS, SIZE_MIN, SIZE_MAX, MOL_ELEMENTS, MOL_SYMBOLS} from 'mod_vrmakerspace/vrpalette-lazy';
 
 /** Distance of the tool tip ahead of the grip (m). */
 const TIP = 0.06;
@@ -188,6 +199,20 @@ const LABEL_WIDTH = 640;
 const LABEL_HEIGHT = 208;
 const LABEL_SIZE = 0.15;
 const LABEL_RISE = 0.07;
+
+/** How far from the tip an atom, and a bond, is reached while building molecules (m, in the room). */
+const MOL_REACH = 0.03;
+const MOL_BOND_REACH = 0.015;
+
+/** Metres per ångström of the molecule (js/engine/molecule.js MOL_SCALE). */
+const MOL_SCALE = 0.04;
+
+/** Ball radius per van der Waals radius in ball and stick (MolView's drawing, contract §5). */
+const MOL_BALL = 0.25;
+
+/** How much the mark on a candidate atom stands out of the ball, and the radius of the mark on a bond (m). */
+const MOL_MARK_MARGIN = 0.003;
+const MOL_BOND_MARK = 0.004;
 
 /** The string of each select mode. */
 const MODE_KEYS = Object.freeze({v: 'select_vertex', e: 'select_edge', f: 'select_face'});
@@ -515,6 +540,189 @@ const createCandidateMark = (THREE, parent) => {
 };
 
 /**
+ * Create the mark on the molecule's candidate, what the trigger would act on: a see-through ball round an atom, a
+ * bar along a bond. It lives under the sculpture, in the frame of the molecule data's laid-out positions.
+ *
+ * @param {Object} THREE three.js namespace.
+ * @param {Object} parent The sculpture's group.
+ * @param {Function} radius (el) => the ball radius of an element now (m, sculpture-local).
+ * @returns {Object} {show(hit, data): boolean, hide(), anchor: Vector3 sculpture-local, dispose()}
+ */
+const createMolMark = (THREE, parent, radius) => {
+    const group = new THREE.Group();
+    group.name = 'vrmakerspace-xr-molcandidate';
+    const up = new THREE.Vector3(0, 1, 0);
+    const first = new THREE.Vector3();
+    const second = new THREE.Vector3();
+    const anchor = new THREE.Vector3();
+    const material = new THREE.MeshBasicMaterial({color: CANDIDATE_COLOUR, depthTest: false, depthWrite: false,
+        transparent: true, opacity: 0.4});
+    const ballgeometry = new THREE.SphereGeometry(1, 16, 12);
+    const bargeometry = new THREE.CylinderGeometry(1, 1, 1, 8);
+    const ball = new THREE.Mesh(ballgeometry, material);
+    const bar = new THREE.Mesh(bargeometry, material);
+    [ball, bar].forEach((object) => {
+        object.visible = false;
+        object.raycast = noRaycast;
+        object.renderOrder = 26;
+        object.frustumCulled = false;
+        group.add(object);
+    });
+    parent.add(group);
+
+    /**
+     * Hide the mark.
+     */
+    const hide = () => {
+        ball.visible = false;
+        bar.visible = false;
+    };
+
+    /**
+     * The laid-out atom of an id.
+     *
+     * @param {Object} data Molecule data.
+     * @param {number} id Atom id.
+     * @returns {Array|null} [id, el, x, y, z]
+     */
+    const atomOf = (data, id) => {
+        const atoms = data.atoms;
+        for (let i = 0; i < atoms.length; i++) {
+            if (atoms[i][0] === id) {
+                return atoms[i];
+            }
+        }
+        return null;
+    };
+
+    return {
+        anchor: anchor,
+        hide: hide,
+
+        /**
+         * Mark what a pick names.
+         *
+         * @param {Object|null} hit {kind: 'atom', id} or {kind: 'bond', a, b}.
+         * @param {Object|null} data The molecule data it came from.
+         * @returns {boolean} Whether it is marked: false when nothing was picked or it no longer exists.
+         */
+        show(hit, data) {
+            hide();
+            if (!hit || !data || !Array.isArray(data.atoms)) {
+                return false;
+            }
+            if (hit.kind === 'atom') {
+                const atom = atomOf(data, hit.id);
+                if (!atom) {
+                    return false;
+                }
+                anchor.set(atom[2], atom[3], atom[4]);
+                ball.position.copy(anchor);
+                ball.scale.setScalar(radius(atom[1]) + MOL_MARK_MARGIN);
+                ball.visible = true;
+                return true;
+            }
+            if (hit.kind !== 'bond') {
+                return false;
+            }
+            const a = atomOf(data, hit.a);
+            const b = atomOf(data, hit.b);
+            if (!a || !b) {
+                return false;
+            }
+            first.set(a[2], a[3], a[4]);
+            second.set(b[2], b[3], b[4]);
+            anchor.addVectors(first, second).multiplyScalar(0.5);
+            second.sub(first);
+            const length = second.length();
+            if (length < 1e-6) {
+                return false;
+            }
+            bar.position.copy(anchor);
+            bar.quaternion.setFromUnitVectors(up, second.divideScalar(length));
+            bar.scale.set(MOL_BOND_MARK, length, MOL_BOND_MARK);
+            bar.visible = true;
+            return true;
+        },
+
+        /** Remove the mark and release its resources. */
+        dispose() {
+            parent.remove(group);
+            material.dispose();
+            ballgeometry.dispose();
+            bargeometry.dispose();
+        },
+    };
+};
+
+/**
+ * The nearest atom within a distance of a point, from the molecule data.
+ *
+ * @param {Object} data Molecule data {atoms: [[id, el, x, y, z], …]}.
+ * @param {number[]} point [x, y, z] sculpture-local.
+ * @param {number} reach Largest distance (sculpture-local).
+ * @returns {number|null} Atom id.
+ */
+const nearestAtom = (data, point, reach) => {
+    let best = null;
+    let bestsq = reach * reach;
+    const atoms = data.atoms;
+    for (let i = 0; i < atoms.length; i++) {
+        const atom = atoms[i];
+        const dx = atom[2] - point[0];
+        const dy = atom[3] - point[1];
+        const dz = atom[4] - point[2];
+        const sq = dx * dx + dy * dy + dz * dz;
+        if (sq <= bestsq) {
+            bestsq = sq;
+            best = atom[0];
+        }
+    }
+    return best;
+};
+
+/**
+ * The nearest bond within a distance of a point, from the molecule data.
+ *
+ * @param {Object} data Molecule data {atoms, bonds: [[lo, hi, order], …]}.
+ * @param {Map} index Atom id → the atom's index in data.atoms.
+ * @param {number[]} point [x, y, z] sculpture-local.
+ * @param {number} reach Largest distance (sculpture-local).
+ * @returns {number[]|null} [lo, hi] (a new array).
+ */
+const nearestBond = (data, index, point, reach) => {
+    let best = null;
+    let bestsq = reach * reach;
+    const bonds = Array.isArray(data.bonds) ? data.bonds : [];
+    for (let i = 0; i < bonds.length; i++) {
+        const ia = index.get(bonds[i][0]);
+        const ib = index.get(bonds[i][1]);
+        if (ia === undefined || ib === undefined) {
+            continue;
+        }
+        const a = data.atoms[ia];
+        const b = data.atoms[ib];
+        const ex = b[2] - a[2];
+        const ey = b[3] - a[3];
+        const ez = b[4] - a[4];
+        const length = ex * ex + ey * ey + ez * ez;
+        const px = point[0] - a[2];
+        const py = point[1] - a[3];
+        const pz = point[2] - a[4];
+        const t = length > 1e-12 ? clamp((px * ex + py * ey + pz * ez) / length, 0, 1) : 0;
+        const dx = px - ex * t;
+        const dy = py - ey * t;
+        const dz = pz - ez * t;
+        const sq = dx * dx + dy * dy + dz * dz;
+        if (sq <= bestsq) {
+            bestsq = sq;
+            best = bonds[i];
+        }
+    }
+    return best ? [best[0], best[1]] : null;
+};
+
+/**
  * Create the label over the tip, which says which method and action are active and shows messages.
  * It is drawn with fillText (plain text, never HTML) and only when its words change.
  *
@@ -591,33 +799,48 @@ const createTipLabel = (THREE, scene) => {
 /**
  * Whether the activity's setting allows a method.
  *
- * @param {string|string[]|undefined} setting An array of method names, or 'both', 'sculpt' or 'model' (nothing: both).
- * @param {string} name 'sculpt' or 'model'.
+ * @param {string|string[]|undefined} setting An array of method names, or 'all', 'both', 'sculpt', 'model' or
+ *     'molecule' (nothing: both, that is sculpt and model).
+ * @param {string} name 'sculpt', 'model' or 'molecule'.
  * @returns {boolean}
  */
 const methodAllowed = (setting, name) => {
     if (Array.isArray(setting)) {
         return setting.includes(name);
     }
-    return setting !== (name === 'model' ? 'sculpt' : 'model');
+    if (setting === 'all') {
+        return true;
+    }
+    if (setting === 'sculpt' || setting === 'model' || setting === 'molecule') {
+        return setting === name;
+    }
+    return name !== 'molecule';
 };
 
 /**
- * Which tools and methods a person has in VR. Modelling needs the shared undo of the tools; a sculpt-only
- * activity has none of it.
+ * Which tools and methods a person has in VR. Modelling and molecules need the shared undo of the tools; a
+ * sculpt-only activity has none of it.
  *
  * @param {Object} options The options of createXrStudio.
- * @returns {{tools: (Object|null), model: (Object|null), methods: string, method: string}}
+ * @returns {{tools: (Object|null), model: (Object|null), mol: (Object|null), allowed: string[], method: string}}
  */
 const xrMethods = (options) => {
     const tools = options.readonly ? null : (options.tools || null);
     const model = tools && methodAllowed(options.methods, 'model') ? (options.model || null) : null;
-    let methods = 'sculpt';
-    if (model) {
-        methods = methodAllowed(options.methods, 'sculpt') ? 'both' : 'model';
+    const mol = tools && methodAllowed(options.methods, 'molecule') ? (options.molecule || null) : null;
+    const allowed = [];
+    // Sculpting is what is left when the tools of the allowed methods are missing.
+    if (methodAllowed(options.methods, 'sculpt') || (!model && !mol)) {
+        allowed.push('sculpt');
     }
-    const method = methods === 'model' || (model && options.method === 'model') ? 'model' : 'sculpt';
-    return {tools, model, methods, method};
+    if (model) {
+        allowed.push('model');
+    }
+    if (mol) {
+        allowed.push('molecule');
+    }
+    const method = allowed.includes(options.method) ? options.method : allowed[0];
+    return {tools, model, mol, allowed, method};
 };
 
 /**
@@ -629,9 +852,14 @@ const xrMethods = (options) => {
  * by key), onStart() and onEnd() (optional, when a VR session starts and ends).
  *
  * For modelling, optional: model (mod_vrmakerspace/modeltools-lazy), engine (the engine client), methods
- * (what the activity allows: an array of 'sculpt' and 'model', or 'both', the default, 'sculpt' or
- * 'model'), method ('sculpt' or 'model', the person's method now), onMethod(name) (the person chose a
- * method on the palette). Without model only sculpting exists, and everything works as it always did.
+ * (what the activity allows: an array of 'sculpt', 'model' and 'molecule', or 'both', the default, 'all',
+ * 'sculpt', 'model' or 'molecule'), method ('sculpt', 'model' or 'molecule', the person's method now),
+ * onMethod(name) (the person chose a method on the palette). Without model only sculpting exists, and
+ * everything works as it always did.
+ *
+ * For molecules, optional: molecule (mod_vrmakerspace/moltools-lazy) and engine, whose molview (the MolView: pick,
+ * setStyle, setSelected) and molecule() (the last molecule data) are used. Without molecule there is no
+ * Molecules method.
  *
  * For the tutor, optional: onTalk(pressed) (push to talk: true when a thumbstick is pressed in, false when let go;
  * edge-triggered, either controller).
@@ -648,7 +876,7 @@ export const createXrStudio = (options = {}) => {
     const renderer = options.renderer;
     const scene = options.scene;
     const root = options.sculptureRoot;
-    const {tools, model, methods, method: firstmethod} = xrMethods(options);
+    const {tools, model, mol, allowed, method: firstmethod} = xrMethods(options);
     const engine = options.engine || null;
     const strings = options.strings || {};
     let method = firstmethod;
@@ -709,9 +937,10 @@ export const createXrStudio = (options = {}) => {
     cursor.raycast = noRaycast;
     scene.add(cursor);
 
-    const dotmaterial = model ? new THREE.MeshBasicMaterial({color: 0xffffff, depthTest: false, depthWrite: false,
+    const editing = !!(model || mol);
+    const dotmaterial = editing ? new THREE.MeshBasicMaterial({color: 0xffffff, depthTest: false, depthWrite: false,
         transparent: true}) : null;
-    const dot = model ? new THREE.Mesh(cursorgeometry, dotmaterial) : null;
+    const dot = editing ? new THREE.Mesh(cursorgeometry, dotmaterial) : null;
     if (dot) {
         dot.name = 'vrmakerspace-xr-dot';
         dot.visible = false;
@@ -721,9 +950,25 @@ export const createXrStudio = (options = {}) => {
         scene.add(dot);
     }
     const mark = model ? createCandidateMark(THREE, root) : null;
-    const label = model ? createTipLabel(THREE, scene) : null;
+    const label = editing ? createTipLabel(THREE, scene) : null;
+    // Molecules: the view style shown, the selected atom, and the ray handed to the MolView.
+    let molstyle = 'ball';
+    let molselected = null;
+    /**
+     * The ball radius of an element in the view style shown (m, sculpture-local).
+     *
+     * @param {string} el Element symbol.
+     * @returns {number}
+     */
+    const molRadius = (el) => {
+        const look = MOL_ELEMENTS[el];
+        const vdw = look ? look.vdw : 1.5;
+        return (molstyle === 'space' ? 1 : MOL_BALL) * vdw * MOL_SCALE;
+    };
+    const molmark = mol ? createMolMark(THREE, root, molRadius) : null;
+    const raycaster = mol ? new THREE.Raycaster() : null;
 
-    const palette = createPalette(THREE, {strings: strings, readonly: !tools, methods: methods, method: method});
+    const palette = createPalette(THREE, {strings: strings, readonly: !tools, methods: allowed, method: method});
     scene.add(palette.object);
     if (!tools) {
         palette.setState('', SIZE_MIN, 0, false, false);
@@ -749,6 +994,11 @@ export const createXrStudio = (options = {}) => {
     const dragoptions = {quat: localquat, hit: null, ray: null};
     const addoptions = {add: true};
     const modelstate = {selectmode: '', action: '', axis: 'free', segments: 1, looparmed: false, bakearmed: false};
+    const molstate = {element: '', order: 1, style: 'ball', selected: false, free: 0, formula: ''};
+    // The molecule data the atom index was made for, and the index: atom id → its index in data.atoms.
+    let molindexdata = null;
+    const molindex = new Map();
+    let molsqueezing = false;
     const rayoriginlocal = new THREE.Vector3();
     const raydirectionlocal = new THREE.Vector3();
     const handlocal = new THREE.Quaternion();
@@ -772,6 +1022,8 @@ export const createXrStudio = (options = {}) => {
     let shownmode = '';
     let shownloop = false;
     let shownmessage = '';
+    let shownelement = '';
+    let shownorder = 0;
 
     /**
      * Listen to an event and remember how to stop.
@@ -941,6 +1193,31 @@ export const createXrStudio = (options = {}) => {
     const isModelling = () => !!model && method === 'model';
 
     /**
+     * Whether the person is building molecules now.
+     *
+     * @returns {boolean}
+     */
+    const isMolecule = () => !!mol && method === 'molecule';
+
+    /**
+     * The molecule data now: the engine client's last, else the molecule tools' last.
+     *
+     * @returns {Object|null} {atoms, bonds, formula, complete, components, free, notation}
+     */
+    const molData = () => {
+        const data = engine && typeof engine.molecule === 'function' ? engine.molecule() : null;
+        const chosen = data || (mol ? mol.data : null) || null;
+        return chosen && Array.isArray(chosen.atoms) ? chosen : null;
+    };
+
+    /**
+     * The engine client's MolView.
+     *
+     * @returns {Object|null}
+     */
+    const molView = () => (engine && engine.molview ? engine.molview : null);
+
+    /**
      * The render data of the mesh now.
      *
      * @returns {Object|null}
@@ -1064,13 +1341,14 @@ export const createXrStudio = (options = {}) => {
      * @param {Object|null} entry The right input entry, which buzzes when it reaches something new.
      */
     const setCandidate = (hit, data, byray, entry) => {
-        if (!mark) {
+        const shown = isMolecule() ? molmark : mark;
+        if (!shown) {
             return;
         }
         const changed = !sameHit(hit, candidate);
         let next = hit;
         if (changed || data !== candidatedata) {
-            if (!mark.show(hit, data)) {
+            if (!shown.show(hit, data)) {
                 next = null;
             }
             if (changed && next) {
@@ -1157,12 +1435,13 @@ export const createXrStudio = (options = {}) => {
         if (!entry || rightinput.pointing || !rightinput.rayok) {
             return;
         }
-        const aiming = actionPicks() && right.modelling !== 'drag' && (!candidate || candidatebyray);
+        const picks = isMolecule() || (actionPicks() && right.modelling !== 'drag');
+        const aiming = picks && (!candidate || candidatebyray);
         entry.line.visible = aiming;
         if (aiming) {
             let length = RAY_LENGTH;
             if (candidatebyray) {
-                anchorworld.copy(mark.anchor).applyMatrix4(root.matrixWorld);
+                anchorworld.copy((isMolecule() ? molmark : mark).anchor).applyMatrix4(root.matrixWorld);
                 length = anchorworld.distanceTo(rayorigin);
             }
             entry.line.scale.z = Math.max(0.01, length);
@@ -1173,13 +1452,10 @@ export const createXrStudio = (options = {}) => {
      * End the running modelling gesture, if any.
      */
     const stopModel = () => {
-        if (!model) {
-            return;
-        }
         const was = right.modelling;
         right.modelling = '';
         painted = null;
-        if (was === 'drag') {
+        if (was === 'drag' && model) {
             try {
                 model.end();
             } catch (error) {
@@ -1382,6 +1658,241 @@ export const createXrStudio = (options = {}) => {
     };
 
     /**
+     * Keep the atom index current for the molecule data (rebuilt only when the data changes).
+     *
+     * @param {Object} data Molecule data.
+     */
+    const indexMolecule = (data) => {
+        if (data === molindexdata) {
+            return;
+        }
+        molindexdata = data;
+        molindex.clear();
+        data.atoms.forEach((atom, i) => molindex.set(atom[0], i));
+    };
+
+    /**
+     * Pick on the molecule: the nearest atom within reach of the tip, else the nearest bond within reach, else, with a
+     * controller, what the MolView finds along its ray.
+     *
+     * @param {Object|null} entry The right input entry.
+     */
+    const molPickNow = (entry) => {
+        const data = molData();
+        let hit = null;
+        let byray = false;
+        if (data && data.atoms.length > 0) {
+            try {
+                indexMolecule(data);
+                const scale = root.matrixWorld.getMaxScaleOnAxis() || 1;
+                const point = tipPoint();
+                const id = nearestAtom(data, point, MOL_REACH / scale);
+                if (id !== null) {
+                    hit = {kind: 'atom', id: id};
+                } else {
+                    const bond = nearestBond(data, molindex, point, MOL_BOND_REACH / scale);
+                    hit = bond ? {kind: 'bond', a: bond[0], b: bond[1]} : null;
+                }
+                const view = molView();
+                if (!hit && rightinput.rayok && view && typeof view.pick === 'function') {
+                    // The MolView's meshes are under the sculpture, which may have moved since the last render.
+                    root.updateMatrixWorld(true);
+                    raycaster.set(rayorigin, raydirection);
+                    raycaster.far = RAY_LENGTH;
+                    hit = view.pick(raycaster) || null;
+                    byray = !!hit;
+                }
+            } catch (error) {
+                Log.debug(error);
+                hit = null;
+            }
+        }
+        setCandidate(hit, data, byray, entry);
+    };
+
+    /**
+     * Keep the molecule's candidate current while nothing is pressed: at most 20 picks a second unless the molecule
+     * changed.
+     *
+     * @param {Object|null} entry The right input entry.
+     * @param {number} dt Seconds since the last frame.
+     */
+    const updateMolCandidate = (entry, dt) => {
+        if (rightinput.pointing || right.touching || right.capture) {
+            setCandidate(null, null, false, null);
+            pickclock = 0;
+            return;
+        }
+        pickclock -= dt;
+        if (pickclock <= 0 || molData() !== candidatedata) {
+            pickclock = PICK_INTERVAL;
+            molPickNow(entry);
+        }
+    };
+
+    /**
+     * Select an atom (shown by the MolView), or let go with null.
+     *
+     * @param {number|null} id Atom id.
+     */
+    const selectAtom = (id) => {
+        molselected = id === null || id === undefined ? null : id;
+        // The molecule tools, where they keep the selection, share it with the desktop.
+        if (mol && typeof mol.select === 'function') {
+            try {
+                mol.select(molselected);
+            } catch (error) {
+                Log.debug(error);
+            }
+        }
+        const view = molView();
+        if (view && typeof view.setSelected === 'function') {
+            try {
+                view.setSelected(molselected);
+            } catch (error) {
+                Log.debug(error);
+            }
+        }
+    };
+
+    /**
+     * The trigger went down while building molecules: bond the armed element to an atom, cycle a bond, or start a
+     * free atom at the tip.
+     *
+     * @param {Object|null} entry The right input entry.
+     */
+    const molPress = (entry) => {
+        right.modelling = 'mol';
+        try {
+            pickclock = PICK_INTERVAL;
+            molPickNow(entry);
+            if (candidate && candidate.kind === 'atom') {
+                mol.addAtom(mol.element, candidate.id, null);
+            } else if (candidate && candidate.kind === 'bond') {
+                mol.cycleBond(candidate.a, candidate.b);
+            } else {
+                const point = tipPoint();
+                mol.addAtom(mol.element, null, [clamp(point[0], -COORD_MAX, COORD_MAX), clamp(point[1], -COORD_MAX, COORD_MAX),
+                    clamp(point[2], -COORD_MAX, COORD_MAX)]);
+            }
+            pulse(entry);
+        } catch (error) {
+            Log.debug(error);
+        }
+    };
+
+    /**
+     * The right grip while building molecules: pressed on an atom it selects the atom, on empty space it lets go of the
+     * selection.
+     *
+     * @param {Object|null} gamepad Right gamepad.
+     * @param {Object} entry The right input entry.
+     */
+    const molGrip = (gamepad, entry) => {
+        const squeeze = buttonValue(gamepad, BUTTON_SQUEEZE);
+        const squeezing = molsqueezing ? squeeze > SQUEEZE_OFF : squeeze > SQUEEZE_ON;
+        if (squeezing && !molsqueezing && !rightinput.pointing) {
+            pickclock = PICK_INTERVAL;
+            molPickNow(entry);
+            selectAtom(candidate && candidate.kind === 'atom' ? candidate.id : null);
+            pulse(entry, 0.25, 15);
+        }
+        molsqueezing = squeezing;
+    };
+
+    /**
+     * Let go of the selected atom when it is gone from the molecule.
+     *
+     * @param {Object|null} data Molecule data.
+     */
+    const checkSelection = (data) => {
+        if (mol && typeof mol.select === 'function') {
+            // The molecule tools keep the selection: follow them.
+            molselected = mol.selected === null || mol.selected === undefined ? null : mol.selected;
+        }
+        if (molselected === null) {
+            return;
+        }
+        if (!data) {
+            selectAtom(null);
+            return;
+        }
+        indexMolecule(data);
+        if (!molindex.has(molselected)) {
+            selectAtom(null);
+        }
+    };
+
+    /**
+     * Change the armed element by a step in palette order.
+     *
+     * @param {number} step 1 or -1.
+     */
+    const stepElement = (step) => {
+        const index = MOL_SYMBOLS.indexOf(mol.element);
+        mol.setElement(MOL_SYMBOLS[((index < 0 ? 0 : index) + step + MOL_SYMBOLS.length) % MOL_SYMBOLS.length]);
+    };
+
+    /**
+     * Use a control of the Molecules page (or the method switch, when there is no Model page).
+     *
+     * @param {Object} hit Palette hit.
+     * @returns {boolean} Whether the control was one of these.
+     */
+    const useMolControl = (hit) => {
+        const name = hit.tool;
+        switch (hit.region) {
+            case 'method':
+                applyMethod(name, true);
+                return true;
+            case 'element':
+                mol.setElement(name);
+                return true;
+            case 'bond':
+                mol.setOrder(Number(name));
+                return true;
+            case 'molfill':
+                stopModel();
+                mol.fill();
+                return true;
+            case 'moldelete':
+                if (molselected !== null) {
+                    stopModel();
+                    mol.remove({atoms: [molselected], bond: null});
+                    selectAtom(null);
+                }
+                return true;
+            case 'molview': {
+                molstyle = name === 'space' ? 'space' : 'ball';
+                const view = molView();
+                if (view && typeof view.setStyle === 'function') {
+                    view.setStyle(molstyle);
+                }
+                // The mark is sized for the style.
+                setCandidate(null, null, false, null);
+                return true;
+            }
+            default:
+                return false;
+        }
+    };
+
+    /**
+     * Use a control of the Molecules page, whatever it throws.
+     *
+     * @param {Object} hit Palette hit.
+     * @returns {boolean} Whether the control was one of these.
+     */
+    const useMolPalette = (hit) => {
+        try {
+            return useMolControl(hit);
+        } catch (error) {
+            Log.debug(error);
+            return true;
+        }
+    };
+
+    /**
      * Change the action by a step in palette order.
      *
      * @param {number} step 1 or -1.
@@ -1405,19 +1916,21 @@ export const createXrStudio = (options = {}) => {
     /**
      * Change the method.
      *
-     * @param {string} name 'sculpt' or 'model'.
+     * @param {string} name 'sculpt', 'model' or 'molecule'.
      * @param {boolean} told Whether to tell the studio (the person chose it here).
      */
     const applyMethod = (name, told) => {
-        const next = name === 'model' ? 'model' : 'sculpt';
-        if (next === method || (next === 'model' && !model) || (next === 'sculpt' && methods === 'model')) {
+        if (name === method || !allowed.includes(name)) {
             return;
         }
         stopStroke();
         stopModel();
+        // Hide the mark of the method being left.
+        setCandidate(null, null, false, null);
         looparmed = false;
         bakeclock = 0;
-        method = next;
+        molsqueezing = false;
+        method = name;
         methodclock = METHOD_TIME;
         palette.setMethod(method);
         setCandidate(null, null, false, null);
@@ -1532,6 +2045,10 @@ export const createXrStudio = (options = {}) => {
             stepAction(step);
             return;
         }
+        if (isMolecule()) {
+            stepElement(step);
+            return;
+        }
         const index = TOOLS.indexOf(tools.tool);
         const next = TOOLS[((index < 0 ? 0 : index) + step + TOOLS.length) % TOOLS.length];
         stopStroke();
@@ -1602,6 +2119,8 @@ export const createXrStudio = (options = {}) => {
             return;
         } else if (model && useModelPalette(hit)) {
             return;
+        } else if (mol && useMolPalette(hit)) {
+            return;
         } else if (hit.region === 'tool') {
             stopStroke();
             tools.setTool(hit.tool);
@@ -1639,6 +2158,10 @@ export const createXrStudio = (options = {}) => {
         const y = deflection(axes.length >= 4 ? axes[3] : axes[1]);
         if (isModelling()) {
             modelStick(x, y, dt);
+            return;
+        }
+        if (isMolecule()) {
+            // The stick has no use with molecules: it must not change the brush unseen.
             return;
         }
         if (y !== 0) {
@@ -1720,6 +2243,9 @@ export const createXrStudio = (options = {}) => {
             entry.line.scale.z = pointing.distance;
         }
         rightButtons(gamepad, dt);
+        if (isMolecule()) {
+            molGrip(gamepad, entry);
+        }
         rightinput.tracked = rightinput.tracked || !!pointing;
     };
 
@@ -1739,6 +2265,8 @@ export const createXrStudio = (options = {}) => {
                 pulse(entry);
             } else if (isModelling()) {
                 modelPress(entry);
+            } else if (isMolecule()) {
+                molPress(entry);
             } else if (tools) {
                 beginStroke(value);
             }
@@ -1747,7 +2275,10 @@ export const createXrStudio = (options = {}) => {
                 usePalette(pointing, true);
             }
         } else if (pressed && right.modelling) {
-            modelHold();
+            // A molecule edit is done on the press: holding on does nothing more.
+            if (right.modelling !== 'mol') {
+                modelHold();
+            }
         } else if (pressed && right.stroking) {
             moveStroke(value);
         } else if (!pressed && right.pressed) {
@@ -1779,6 +2310,27 @@ export const createXrStudio = (options = {}) => {
     };
 
     /**
+     * Place and colour the molecule cursor at the tip: a sphere the size of the reach and a dot at its centre, in the
+     * armed element's CPK colour.
+     */
+    const updateMolCursor = () => {
+        const element = String(mol.element);
+        cursor.position.copy(tipworld);
+        cursor.scale.setScalar(MOL_REACH);
+        if ('mol:' + element !== cursortool) {
+            cursortool = 'mol:' + element;
+            const look = MOL_ELEMENTS[element];
+            cursormaterial.color.setHex(look ? look.color : 0xffffff);
+            dotmaterial.color.setHex(look ? look.color : 0xffffff);
+        }
+        cursormaterial.opacity = candidate ? 0.32 : 0.18;
+        const shown = !rightinput.pointing && !right.touching;
+        cursor.visible = shown;
+        dot.position.copy(tipworld);
+        dot.visible = shown;
+    };
+
+    /**
      * Place and colour the tool cursor at the tip.
      */
     const updateCursor = () => {
@@ -1788,6 +2340,10 @@ export const createXrStudio = (options = {}) => {
         }
         if (isModelling()) {
             updateModelCursor();
+            return;
+        }
+        if (isMolecule()) {
+            updateMolCursor();
             return;
         }
         if (dot) {
@@ -1809,10 +2365,12 @@ export const createXrStudio = (options = {}) => {
      * together when something they name has changed.
      */
     const refreshLabel = () => {
-        const action = String(model.action);
-        const mode = String(model.selectMode);
+        const action = model ? String(model.action) : '';
+        const mode = model ? String(model.selectMode) : '';
+        const element = mol ? String(mol.element) : '';
+        const order = mol ? Number(mol.order) || 1 : 0;
         if (method === shownmethod && action === shownaction && mode === shownmode && looparmed === shownloop &&
-                message === shownmessage) {
+                message === shownmessage && element === shownelement && order === shownorder) {
             return;
         }
         shownmethod = method;
@@ -1820,8 +2378,13 @@ export const createXrStudio = (options = {}) => {
         shownmode = mode;
         shownloop = looparmed;
         shownmessage = message;
+        shownelement = element;
+        shownorder = order;
         const words = [strings['method_' + method] || ''];
-        if (method === 'model') {
+        if (method === 'molecule') {
+            words.push(strings['molelement_' + element.toLowerCase()] || '');
+            words.push(strings['molbond_' + order] || '');
+        } else if (method === 'model') {
             words.push(looparmed ? strings.selectloop || '' : strings['action_' + action] || '');
             if (action === 'select' && !looparmed) {
                 words.push(strings[MODE_KEYS[mode]] || '');
@@ -1846,7 +2409,7 @@ export const createXrStudio = (options = {}) => {
                 message = '';
             }
         }
-        const quiet = method !== 'model' && methodclock <= 0 && message === '';
+        const quiet = method === 'sculpt' && methodclock <= 0 && message === '';
         if (quiet || (rightinput.pointing && message === '')) {
             label.sprite.visible = false;
             return;
@@ -1897,11 +2460,13 @@ export const createXrStudio = (options = {}) => {
         }
         if (isModelling()) {
             updateCandidate(entry, dt);
+        } else if (isMolecule()) {
+            updateMolCandidate(entry, dt);
         }
         applyRightPress(entry);
         palette.setHover(rightinput.hover);
         updateCursor();
-        if (isModelling()) {
+        if (isModelling() || isMolecule()) {
             updateAimLine(entry);
         }
         updateLabel(dt);
@@ -2032,6 +2597,13 @@ export const createXrStudio = (options = {}) => {
         stopStroke();
         stopModel();
         setCandidate(null, null, false, null);
+        if (molmark) {
+            molmark.hide();
+        }
+        if (mol) {
+            selectAtom(null);
+        }
+        molsqueezing = false;
         looparmed = false;
         bakeclock = 0;
         showMessage('');
@@ -2096,7 +2668,7 @@ export const createXrStudio = (options = {}) => {
 
     const xr = createXr(renderer, {onStart: onStart, onEnd: onEnd});
 
-    if (model && engine && typeof engine.on === 'function') {
+    if ((model || mol) && engine && typeof engine.on === 'function') {
         const stoplistening = engine.on('meshrefused', (detail) => {
             const text = detail ? strings['meshrefused_' + detail.reason] : '';
             if (active && text) {
@@ -2109,7 +2681,7 @@ export const createXrStudio = (options = {}) => {
     }
 
     const api = {
-        /** @returns {string} The method used in VR now, 'sculpt' or 'model'. */
+        /** @returns {string} The method used in VR now, 'sculpt', 'model' or 'molecule'. */
         get method() {
             return method;
         },
@@ -2117,7 +2689,7 @@ export const createXrStudio = (options = {}) => {
         /**
          * Follow the method chosen outside VR (ignored when the activity does not allow it).
          *
-         * @param {string} name 'sculpt' or 'model'.
+         * @param {string} name 'sculpt', 'model' or 'molecule'.
          */
         setMethod(name) {
             if (!disposed) {
@@ -2200,6 +2772,23 @@ export const createXrStudio = (options = {}) => {
                 modelstate.bakearmed = bakeclock > 0;
                 palette.setModelState(modelstate);
             }
+            if (mol) {
+                const data = molData();
+                const view = molView();
+                if (view && (view.style === 'ball' || view.style === 'space') && view.style !== molstyle) {
+                    // The style was changed on the desktop toolbar.
+                    molstyle = view.style;
+                    setCandidate(null, null, false, null);
+                }
+                checkSelection(data);
+                molstate.element = mol.element;
+                molstate.order = mol.order;
+                molstate.style = molstyle;
+                molstate.selected = molselected !== null;
+                molstate.free = data ? Number(data.free) || 0 : 0;
+                molstate.formula = data ? String(data.formula || '') : '';
+                palette.setMoleculeState(molstate);
+            }
             updateRight(step);
             readTalk();
         },
@@ -2265,6 +2854,9 @@ export const createXrStudio = (options = {}) => {
             }
             if (mark) {
                 mark.dispose();
+            }
+            if (molmark) {
+                molmark.dispose();
             }
             if (label) {
                 label.dispose();

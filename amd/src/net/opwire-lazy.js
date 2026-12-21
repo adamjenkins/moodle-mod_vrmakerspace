@@ -42,7 +42,7 @@ const MAX_OP_STRING = 40;
 
 /** Mesh op kinds (polyops.MESH_KINDS). */
 export const MESH_KINDS = Object.freeze(['msel', 'mprim', 'mxf', 'mext', 'minset', 'mbevel', 'mloop', 'mmerge', 'mdel',
-    'mfill', 'mflip', 'mmirror', 'mbake']);
+    'mfill', 'mflip', 'mmirror', 'mbake', 'qadd', 'qbond', 'qdel', 'qfill']);
 
 /** Every op kind (ops.KINDS). */
 export const OP_KINDS = Object.freeze(['add', 'carve', 'smooth', 'grab', 'twist', 'inflate', 'pinch', 'flatten', 'shape',

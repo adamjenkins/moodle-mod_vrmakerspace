@@ -41,7 +41,7 @@ class backup_vrmakerspace_activity_structure_step extends backup_activity_struct
         $userinfo = $this->get_setting_value('userinfo');
 
         $vrmakerspace = new backup_nested_element('vrmakerspace', ['id'], [
-            'name', 'intro', 'introformat', 'methods', 'startmodel', 'workmode', 'connectmode', 'maxusers',
+            'name', 'intro', 'introformat', 'methods', 'moltarget', 'startmodel', 'workmode', 'connectmode', 'maxusers',
             'trackcontributions', 'grade', 'tutorial', 'tutorai', 'completiontutorial', 'tutorlisten', 'tutorspeak',
             'timecreated', 'timemodified',
         ]);

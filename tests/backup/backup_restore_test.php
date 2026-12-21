@@ -208,6 +208,43 @@ final class backup_restore_test extends \advanced_testcase {
     }
 
     /**
+     * Molecules: the ways of making and the molecule to build survive a backup and restore, as does a saved molecule.
+     */
+    public function test_backup_restore_molecules(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course(['summary' => '']);
+        $this->getDataGenerator()->create_module('vrmakerspace', ['course' => $course->id, 'name' => 'Ethanol',
+            'methods' => 'molecule', 'moltarget' => 'C2H6O']);
+        $all = $this->getDataGenerator()->create_module('vrmakerspace', ['course' => $course->id, 'name' => 'Water',
+            'methods' => 'all', 'moltarget' => 'H2O']);
+        $student = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        $generator = $this->getDataGenerator()->get_plugin_generator('mod_vrmakerspace');
+        $session = $generator->create_session(['vrmakerspaceid' => $all->id, 'userid' => $student->id]);
+        $water = $generator->snapshot_data_with_mesh(
+            $generator->molecule_mesh([[1, 'O'], [2, 'H'], [3, 'H']], [[1, 2, 1], [1, 3, 1]]),
+            'deflate-raw'
+        );
+        $cm = get_coursemodule_from_instance('vrmakerspace', $all->id, $course->id, false, MUST_EXIST);
+        session_manager::save_snapshot($session, \context_module::instance($cm->id), (int)$student->id, $water);
+
+        $newcourseid = $this->backup_and_restore($course);
+
+        $ethanol = $DB->get_record('vrmakerspace', ['course' => $newcourseid, 'name' => 'Ethanol'], '*', MUST_EXIST);
+        $this->assertSame(['molecule', 'empty', 'C2H6O'], [$ethanol->methods, $ethanol->startmodel, $ethanol->moltarget]);
+        $restored = $DB->get_record('vrmakerspace', ['course' => $newcourseid, 'name' => 'Water'], '*', MUST_EXIST);
+        $this->assertSame(['all', 'H2O'], [$restored->methods, $restored->moltarget]);
+        $newcm = get_coursemodule_from_instance('vrmakerspace', $restored->id, $newcourseid, false, MUST_EXIST);
+        $newsession = $DB->get_record('vrmakerspace_sessions', ['vrmakerspaceid' => $restored->id], '*', MUST_EXIST);
+        $latest = session_manager::get_latest_snapshot((int)$newsession->id);
+        $file = session_manager::get_snapshot_file($latest, \context_module::instance($newcm->id));
+        $summary = \mod_vrmakerspace\local\molecule::from_snapshot($file->get_content());
+        $this->assertSame('H2O', $summary['formula']);
+        $this->assertTrue(\mod_vrmakerspace\local\molecule::matches($summary, $restored->moltarget)['match']);
+    }
+
+    /**
      * A grade outside the activity's range in a backup (an .mbz is input) is not restored; one in range is.
      */
     public function test_restore_grade_out_of_range(): void {

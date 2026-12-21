@@ -25,6 +25,7 @@
 require_once(__DIR__ . '/../../config.php');
 require_once($CFG->dirroot . '/mod/vrmakerspace/lib.php');
 
+use mod_vrmakerspace\local\molecule;
 use mod_vrmakerspace\local\session_manager;
 use mod_vrmakerspace\local\tutorial;
 use mod_vrmakerspace\local\view_helper;
@@ -63,6 +64,11 @@ $templatecontext = [
     'tracked' => $tracked,
     'istutorial' => $istutorial,
 ];
+// Molecules: the formula the students are asked to build (stored in Hill order: element symbols and digits only).
+$moltarget = session_manager::has_molecules(session_manager::methods($vrmakerspace))
+    ? molecule::clean_target((string)($vrmakerspace->moltarget ?? '')) : '';
+$templatecontext['hasmoltarget'] = $moltarget !== '';
+$templatecontext['moltarget'] = $moltarget;
 if ($isgroupwork) {
     $templatecontext['connection'] = session_manager::connection($vrmakerspace) === session_manager::CONNECTION_COMPANION
         ? get_string('connection_companion', 'vrmakerspace', (int)$vrmakerspace->maxusers)

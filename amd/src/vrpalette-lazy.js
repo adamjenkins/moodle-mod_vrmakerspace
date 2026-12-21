@@ -19,7 +19,10 @@
  * The Sculpt page has the ten tools (two rows), the brush size and strength bars, undo, redo, mirror
  * and Exit VR, and a short help text. When modelling is allowed the board also has a Model page: the
  * select modes and commands, the eight actions, axis lock, segments, the basic shapes, the one-shot
- * tools, undo, redo and Exit VR. With both methods allowed a Sculpt | Model switch heads both pages.
+ * tools, undo, redo and Exit VR. When molecules are allowed the board has a Molecules page: the ten
+ * elements in their CPK colours, the bond order, Add hydrogens, Delete atom, Ball and stick or Space filling,
+ * undo, redo, Exit VR and the formula. With more than one method allowed a switch (Sculpt | Model | Molecules,
+ * as allowed) heads every page.
  *
  * Everything is drawn with canvas calls (fillText: plain text, never HTML) into one texture, which
  * is redrawn only when what it shows changes. Hit tests are done in the board's own plane with
@@ -81,6 +84,46 @@ export const MODEL_STRING_KEYS = Object.freeze([
     'vrmodelselecthelp',
 ]);
 
+/** The methods in switch order. */
+const ALL_METHODS = Object.freeze(['sculpt', 'model', 'molecule']);
+
+/** The elements of the Molecules page, in tray order (js/engine/molecule.js ELEMENTS). */
+export const MOL_SYMBOLS = Object.freeze(['H', 'C', 'N', 'O', 'F', 'Cl', 'Br', 'I', 'S', 'P']);
+
+/**
+ * The CPK colour and van der Waals radius (Å) of each element, copied from js/engine/molecule.js ELEMENT_DATA
+ * (the engine module is not an AMD module): the palette's buttons and the VR candidate mark use them.
+ */
+export const MOL_ELEMENTS = Object.freeze({
+    H: Object.freeze({color: 0xffffff, vdw: 1.20}),
+    C: Object.freeze({color: 0x404040, vdw: 1.70}),
+    N: Object.freeze({color: 0x3050f8, vdw: 1.55}),
+    O: Object.freeze({color: 0xff0d0d, vdw: 1.52}),
+    F: Object.freeze({color: 0x90e050, vdw: 1.47}),
+    Cl: Object.freeze({color: 0x1ff01f, vdw: 1.75}),
+    Br: Object.freeze({color: 0xa62929, vdw: 1.85}),
+    I: Object.freeze({color: 0x940094, vdw: 1.98}),
+    S: Object.freeze({color: 0xffff30, vdw: 1.80}),
+    P: Object.freeze({color: 0xff8000, vdw: 1.80}),
+});
+
+/** The bond orders of the Molecules page. */
+const MOL_ORDERS = Object.freeze(['1', '2', '3']);
+
+/** The molecule views of the Molecules page. */
+const MOL_STYLES = Object.freeze(['ball', 'space']);
+
+/**
+ * Every string the Molecules page and its VR messages use: the studio fetches these and hands them over in
+ * options.strings, with MODEL_STRING_KEYS (method_sculpt and method_model come from there).
+ */
+export const MOLECULE_STRING_KEYS = Object.freeze([
+    'method_molecule', 'molelement_h', 'molelement_c', 'molelement_n', 'molelement_o', 'molelement_f', 'molelement_cl',
+    'molelement_br', 'molelement_i', 'molelement_s', 'molelement_p', 'molbond_1', 'molbond_2', 'molbond_3', 'molfill',
+    'moldelete', 'molview_ball', 'molview_space', 'molformula', 'vrmolhelp', 'meshrefused_valence',
+    'meshrefused_noatom', 'meshrefused_molfull',
+]);
+
 /** Tool buttons per row. */
 const TOOLS_PER_ROW = 5;
 
@@ -98,6 +141,9 @@ const CANVAS_HEIGHT_READONLY = 176;
 
 /** Canvas height of the Model page without the method switch (px). */
 const CANVAS_HEIGHT_MODEL = 916;
+
+/** Canvas height of the Molecules page without the method switch (px). */
+const CANVAS_HEIGHT_MOLECULE = 830;
 
 /** Height the method switch adds to the top of a page (px). */
 const SWITCH_HEIGHT = 108;
@@ -132,7 +178,8 @@ const noRaycast = () => undefined;
  * A rectangle of the canvas that reacts to the pointer.
  *
  * @param {string} region 'tool', 'size', 'strength', 'undo', 'redo', 'mirror', 'exit', or on the Model page and
- *     the switch 'method', 'selmode', 'selcmd', 'action', 'axis', 'segdown', 'segup', 'shape', 'oneshot'.
+ *     the switch 'method', 'selmode', 'selcmd', 'action', 'axis', 'segdown', 'segup', 'shape', 'oneshot', or on the
+ *     Molecules page 'element', 'bond', 'molfill', 'moldelete', 'molview'.
  * @param {string|null} tool The name of what the control chooses (a tool, action, shape and so on).
  * @param {number} x Left (px).
  * @param {number} y Top (px).
@@ -163,9 +210,10 @@ const addRow = (areas, region, names, x, y, width, h) => {
  * The layout of the Sculpt page of the board (or of the whole board when there is only that page).
  *
  * @param {boolean} readonly Whether only Exit VR is shown.
- * @param {boolean} [methodswitch] Whether the Sculpt | Model switch heads the page.
- * @param {number} [height] Canvas height (px), for a board shared with the taller Model page.
- * @returns {Object} {height, areas: Object[], labels: {size: Object, strength: Object}, help: Object|null, model: false}
+ * @param {string[]|null} [methodswitch] The methods of the switch that heads the page, or null for none.
+ * @param {number} [height] Canvas height (px), for a board shared with a taller page.
+ * @returns {Object} {height, areas: Object[], labels: {size: Object, strength: Object}, help: Object|null, model: false,
+ *     kind: 'sculpt'}
  */
 const layout = (readonly, methodswitch, height) => {
     if (readonly) {
@@ -175,13 +223,14 @@ const layout = (readonly, methodswitch, height) => {
             labels: null,
             help: null,
             model: false,
+            kind: 'sculpt',
         };
     }
     const areas = [];
     const top = methodswitch ? SWITCH_HEIGHT : 0;
     const canvasheight = height || CANVAS_HEIGHT;
     if (methodswitch) {
-        addRow(areas, 'method', ['sculpt', 'model'], PAD, PAD, CANVAS_WIDTH - 2 * PAD, SWITCH_HEIGHT - PAD);
+        addRow(areas, 'method', methodswitch, PAD, PAD, CANVAS_WIDTH - 2 * PAD, SWITCH_HEIGHT - PAD);
     }
     const toolwidth = (CANVAS_WIDTH - PAD * (TOOLS_PER_ROW + 1)) / TOOLS_PER_ROW;
     TOOLS.forEach((tool, i) => {
@@ -208,14 +257,16 @@ const layout = (readonly, methodswitch, height) => {
         },
         help: {x: PAD, y: top + 636, w: CANVAS_WIDTH - 2 * PAD, h: canvasheight - top - 636 - PAD},
         model: false,
+        kind: 'sculpt',
     };
 };
 
 /**
  * The layout of the Model page of the board.
  *
- * @param {boolean} methodswitch Whether the Sculpt | Model switch heads the page.
- * @returns {Object} {height, areas: Object[], labels: {axis, segments, value, shapes}, help: Object, model: true}
+ * @param {string[]|null} methodswitch The methods of the switch that heads the page, or null for none.
+ * @returns {Object} {height, areas: Object[], labels: {axis, segments, value, shapes}, help: Object, model: true,
+ *     kind: 'model'}
  */
 const modelLayout = (methodswitch) => {
     const areas = [];
@@ -223,7 +274,7 @@ const modelLayout = (methodswitch) => {
     const height = CANVAS_HEIGHT_MODEL + top;
     const full = CANVAS_WIDTH - 2 * PAD;
     if (methodswitch) {
-        addRow(areas, 'method', ['sculpt', 'model'], PAD, PAD, full, SWITCH_HEIGHT - PAD);
+        addRow(areas, 'method', methodswitch, PAD, PAD, full, SWITCH_HEIGHT - PAD);
     }
     let y = top + PAD;
     addRow(areas, 'selmode', SELECT_MODES, PAD, y, full, 84);
@@ -258,7 +309,108 @@ const modelLayout = (methodswitch) => {
         labels: labels,
         help: {x: PAD, y: y, w: full, h: height - y - PAD},
         model: true,
+        kind: 'model',
     };
+};
+
+/**
+ * The layout of the Molecules page of the board.
+ *
+ * @param {string[]|null} methodswitch The methods of the switch that heads the page, or null for none.
+ * @param {number} height Canvas height (px).
+ * @returns {Object} {height, areas: Object[], labels: {formula}, help: Object, model: false, kind: 'molecule'}
+ */
+const moleculeLayout = (methodswitch, height) => {
+    const areas = [];
+    const top = methodswitch ? SWITCH_HEIGHT : 0;
+    const full = CANVAS_WIDTH - 2 * PAD;
+    const half = (full - 10) / 2;
+    const third = (full - 20) / 3;
+    if (methodswitch) {
+        addRow(areas, 'method', methodswitch, PAD, PAD, full, SWITCH_HEIGHT - PAD);
+    }
+    let y = top + PAD;
+    addRow(areas, 'element', MOL_SYMBOLS.slice(0, 5), PAD, y, full, 100);
+    y += 112;
+    addRow(areas, 'element', MOL_SYMBOLS.slice(5), PAD, y, full, 100);
+    y += 112;
+    addRow(areas, 'bond', MOL_ORDERS, PAD, y, full, 84);
+    y += 96;
+    addRow(areas, 'molfill', [null], PAD, y, half, 84);
+    addRow(areas, 'moldelete', [null], PAD + half + 10, y, half, 84);
+    y += 96;
+    addRow(areas, 'molview', MOL_STYLES, PAD, y, full, 76);
+    y += 88;
+    addRow(areas, 'undo', [null], PAD, y, third, 76);
+    addRow(areas, 'redo', [null], PAD + third + 10, y, third, 76);
+    addRow(areas, 'exit', [null], PAD + 2 * (third + 10), y, third, 76);
+    y += 88;
+    const labels = {formula: {x: PAD, y: y, w: full, h: 56}};
+    y += 64;
+    return {
+        height: height,
+        areas: areas,
+        labels: labels,
+        help: {x: PAD, y: y, w: full, h: height - y - PAD},
+        model: false,
+        kind: 'molecule',
+    };
+};
+
+/**
+ * The pages a board has, in switch order.
+ *
+ * @param {boolean} readonly Whether only Exit VR is shown.
+ * @param {string|string[]|undefined} methods An array of method names, or 'all', 'both', 'model', 'molecule' or
+ *     'sculpt' (anything else: 'sculpt').
+ * @returns {string[]} Method names, at least one.
+ */
+const pageNames = (readonly, methods) => {
+    let names = ['sculpt'];
+    if (readonly) {
+        return names;
+    }
+    if (Array.isArray(methods)) {
+        names = ALL_METHODS.filter((name) => methods.includes(name));
+    } else if (methods === 'all') {
+        names = ALL_METHODS.slice();
+    } else if (methods === 'both') {
+        names = ['sculpt', 'model'];
+    } else if (methods === 'model' || methods === 'molecule') {
+        names = [methods];
+    }
+    return names.length ? names : ['sculpt'];
+};
+
+/**
+ * A string with its placeholder filled.
+ *
+ * @param {string} template The string, with {$a}.
+ * @param {string} value What goes in.
+ * @returns {string}
+ */
+const fillIn = (template, value) => template.split('{$a}').join(value);
+
+/**
+ * A CSS colour of an integer RGB colour.
+ *
+ * @param {number} rgb 0xrrggbb.
+ * @returns {string}
+ */
+const cssColour = (rgb) => '#' + (0x1000000 + rgb).toString(16).slice(1);
+
+/**
+ * Whether dark text reads better than white on a colour.
+ *
+ * @param {number} rgb 0xrrggbb.
+ * @returns {boolean}
+ */
+const lightColour = (rgb) => {
+    // By arithmetic: the house lint has no bitwise operators.
+    const r = Math.floor(rgb / 65536) % 256;
+    const g = Math.floor(rgb / 256) % 256;
+    const b = rgb % 256;
+    return 0.299 * r + 0.587 * g + 0.114 * b > 150;
 };
 
 /**
@@ -283,6 +435,12 @@ const choiceKey = (a) => {
             return 'axis_' + a.tool;
         case 'shape':
             return 'mshape_' + a.tool;
+        case 'element':
+            return 'molelement_' + String(a.tool).toLowerCase();
+        case 'bond':
+            return 'molbond_' + a.tool;
+        case 'molview':
+            return 'molview_' + a.tool;
         default:
             return 'oneshot_' + a.tool;
     }
@@ -311,6 +469,12 @@ const choiceSelected = (a, state) => {
             return state.axis === a.tool;
         case 'oneshot':
             return a.tool === 'bake' && state.bakearmed;
+        case 'element':
+            return state.element === a.tool;
+        case 'bond':
+            return String(state.order) === a.tool;
+        case 'molview':
+            return state.molstyle === a.tool;
         default:
             return false;
     }
@@ -322,12 +486,13 @@ const choiceSelected = (a, state) => {
  * @param {string} region Region of the area.
  * @returns {boolean}
  */
-const isChoice = (region) => ['tool', 'method', 'selmode', 'selcmd', 'action', 'axis', 'shape', 'oneshot'].includes(region);
+const isChoice = (region) => ['tool', 'method', 'selmode', 'selcmd', 'action', 'axis', 'shape', 'oneshot', 'element', 'bond',
+    'molview'].includes(region);
 
 /**
  * Whether a button of the board can be used now.
  *
- * @param {string} region 'undo', 'redo', 'mirror' or 'exit'.
+ * @param {string} region 'undo', 'redo', 'mirror', 'exit', 'molfill' or 'moldelete'.
  * @param {Object} state The board state.
  * @returns {boolean}
  */
@@ -335,13 +500,19 @@ const buttonEnabled = (region, state) => {
     if (region === 'undo') {
         return state.canundo;
     }
+    if (region === 'molfill') {
+        return state.molfree > 0;
+    }
+    if (region === 'moldelete') {
+        return state.molselected;
+    }
     return region === 'redo' ? state.canredo : true;
 };
 
 /**
  * The colour of a button of the board.
  *
- * @param {string} region 'undo', 'redo', 'mirror' or 'exit'.
+ * @param {string} region 'undo', 'redo', 'mirror', 'exit', 'molfill' or 'moldelete'.
  * @param {Object} state The board state.
  * @param {boolean} enabled Whether it can be used.
  * @param {boolean} hovered Whether the pointer is on it.
@@ -460,9 +631,10 @@ const wrapText = (ctx, text, box, size, colour) => {
  * Create the wrist palette.
  *
  * Options: strings (an object of the mod_vrmakerspace strings by key: tool_grab … tool_cutshape,
- * brushsize, brushstrength, undo, redo, mirror, exitvr, vrhelp, and MODEL_STRING_KEYS when modelling
- * is allowed), readonly (only Exit VR is shown), methods ('both', 'model' or, by default, 'sculpt':
- * which pages exist), method ('sculpt' or 'model': the page shown first).
+ * brushsize, brushstrength, undo, redo, mirror, exitvr, vrhelp, MODEL_STRING_KEYS when modelling
+ * is allowed and MOLECULE_STRING_KEYS when molecules are), readonly (only Exit VR is shown), methods (which
+ * pages exist: an array of 'sculpt', 'model' and 'molecule', or 'all', 'both', 'model', 'molecule' or, by default,
+ * 'sculpt'), method ('sculpt', 'model' or 'molecule': the page shown first).
  *
  * The board lies in the x/y plane of its object (facing +z), centred on the object's origin. The
  * caller places the object (it sets object.matrix itself; matrixAutoUpdate is off) and keeps
@@ -472,13 +644,14 @@ const wrapText = (ctx, text, box, size, colour) => {
  * name), 'size' or 'strength' (value = 0..1 along the bar), 'undo', 'redo', 'mirror' or 'exit', or
  * on the method switch and the Model page 'method' (tool = 'sculpt' or 'model'), 'selmode' ('v', 'e', 'f'),
  * 'selcmd' ('all', 'none', 'linked', 'loop'), 'action', 'axis' ('free', 'x', 'y', 'z'), 'segdown', 'segup',
- * 'shape' or 'oneshot' (tool = the name); distance is along the ray (hitRay) or from the board's plane
- * (hitPoint), in metres.
+ * 'shape' or 'oneshot' (tool = the name), or on the Molecules page 'element' (tool = the symbol, 'H' … 'P'), 'bond'
+ * (tool = '1', '2' or '3'), 'molfill', 'moldelete' or 'molview' (tool = 'ball' or 'space'); distance is along the ray
+ * (hitRay) or from the board's plane (hitPoint), in metres.
  *
  * @param {Object} THREE three.js namespace.
  * @param {Object} options Options.
  * @returns {Object} Palette {object, width, height, setState(tool, size, strength, canundo, canredo),
- *     setMethod(name), setModelState(state), setHover(key|null), hitRay(origin, direction, far),
+ *     setMethod(name), setModelState(state), setMoleculeState(state), setHover(key|null), hitRay(origin, direction, far),
  *     hitPoint(point, depth), dispose()}
  */
 export const createPalette = (THREE, options = {}) => {
@@ -498,13 +671,22 @@ export const createPalette = (THREE, options = {}) => {
      * @returns {string}
      */
     const modelText = (key) => text(key) || key;
-    const methods = !readonly && (options.methods === 'both' || options.methods === 'model') ? options.methods : 'sculpt';
+    const names = pageNames(readonly, options.methods);
+    const methodswitch = names.length > 1 ? names : null;
+    // Every page of a board with a switch is as tall as the tallest: the board's size is fixed.
+    let shared = 0;
+    if (methodswitch) {
+        const natural = {sculpt: CANVAS_HEIGHT, model: CANVAS_HEIGHT_MODEL, molecule: CANVAS_HEIGHT_MOLECULE};
+        names.forEach((name) => {
+            shared = Math.max(shared, natural[name] + SWITCH_HEIGHT);
+        });
+    }
     const pages = {
-        sculpt: methods === 'model' ? null :
-            layout(readonly, methods === 'both', methods === 'both' ? CANVAS_HEIGHT_MODEL + SWITCH_HEIGHT : CANVAS_HEIGHT),
-        model: methods === 'sculpt' ? null : modelLayout(methods === 'both'),
+        sculpt: names.includes('sculpt') ? layout(readonly, methodswitch, shared || CANVAS_HEIGHT) : null,
+        model: names.includes('model') ? modelLayout(methodswitch) : null,
+        molecule: names.includes('molecule') ? moleculeLayout(methodswitch, shared || CANVAS_HEIGHT_MOLECULE) : null,
     };
-    let plan = pages.model && (!pages.sculpt || options.method === 'model') ? pages.model : pages.sculpt;
+    let plan = (names.includes(options.method) && pages[options.method]) || pages[names[0]];
     const boardheight = BOARD_WIDTH * plan.height / CANVAS_WIDTH;
 
     const group = new THREE.Group();
@@ -532,8 +714,8 @@ export const createPalette = (THREE, options = {}) => {
     const hit = {region: '', tool: null, key: '', value: 0, distance: 0};
 
     const state = {tool: '', size: -1, strength: -1, canundo: false, canredo: false, mirror: false, hover: null,
-        method: plan.model ? 'model' : 'sculpt', selectmode: '', action: '', axis: 'free', segments: 1,
-        looparmed: false, bakearmed: false};
+        method: plan.kind, selectmode: '', action: '', axis: 'free', segments: 1,
+        looparmed: false, bakearmed: false, element: '', order: 0, molstyle: '', molselected: false, molfree: 0, formula: ''};
     let drawn = false;
     /** When the board was last redrawn for a value change (performance.now()). */
     let lastdraw = 0;
@@ -550,6 +732,46 @@ export const createPalette = (THREE, options = {}) => {
         fitText(ctx, String(state.segments), plan.labels.value, 40, COLOURS.text, 'center');
         fitText(ctx, modelText('addshape'), plan.labels.shapes, 32, COLOURS.text, 'left');
         wrapText(ctx, text('vrmodelhelp') + ' ' + text('vrmodelselecthelp'), plan.help, 26, COLOURS.help);
+    };
+
+    /**
+     * Draw what only the Molecules page has: the formula and its help.
+     *
+     * @param {CanvasRenderingContext2D} ctx Context.
+     */
+    const drawMoleculeTexts = (ctx) => {
+        const template = text('molformula');
+        if (state.formula && template) {
+            fitText(ctx, fillIn(template, state.formula), plan.labels.formula, 34, COLOURS.text, 'left');
+        }
+        wrapText(ctx, text('vrmolhelp'), plan.help, 26, COLOURS.help);
+    };
+
+    /**
+     * Draw an element button: a disc in its CPK colour with the symbol, and the element's name beside it.
+     *
+     * @param {CanvasRenderingContext2D} ctx Context.
+     * @param {Object} a Area of the button.
+     */
+    const drawElement = (ctx, a) => {
+        const look = MOL_ELEMENTS[a.tool];
+        const colour = look ? look.color : 0xffffff;
+        const radius = Math.min(34, a.h / 2 - 10);
+        const cx = a.x + 14 + radius;
+        const cy = a.y + a.h / 2;
+        ctx.fillStyle = cssColour(colour);
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = COLOURS.muted;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        // The symbol is the element's data, the same in every language.
+        fitText(ctx, String(a.tool), {x: cx - radius - 12, y: cy - radius, w: 2 * radius + 24, h: 2 * radius}, 34,
+            lightColour(colour) ? '#212529' : COLOURS.text, 'center');
+        const left = cx + radius + 4;
+        fitText(ctx, modelText(choiceKey(a)), {x: left - 12, y: a.y, w: a.x + a.w - left + 12, h: a.h}, 26, COLOURS.text,
+            'left');
     };
 
     /**
@@ -578,6 +800,8 @@ export const createPalette = (THREE, options = {}) => {
                 ctx.fill();
                 if (a.region === 'tool') {
                     fitText(ctx, text('tool_' + a.tool), a, 40, COLOURS.text, 'center');
+                } else if (a.region === 'element') {
+                    drawElement(ctx, a);
                 } else {
                     fitText(ctx, modelText(choiceKey(a)), a, 34, COLOURS.text, 'center');
                 }
@@ -608,11 +832,14 @@ export const createPalette = (THREE, options = {}) => {
                 ctx.fillStyle = buttonFill(a.region, state, enabled, hovered);
                 roundRect(ctx, a.x, a.y, a.w, a.h, 18);
                 ctx.fill();
-                fitText(ctx, text(a.region === 'exit' ? 'exitvr' : a.region), a, 42,
-                    enabled ? COLOURS.text : COLOURS.muted, 'center');
+                const words = a.region === 'molfill' || a.region === 'moldelete' ? modelText(a.region) :
+                    text(a.region === 'exit' ? 'exitvr' : a.region);
+                fitText(ctx, words, a, 42, enabled ? COLOURS.text : COLOURS.muted, 'center');
             }
         });
-        if (plan.model) {
+        if (plan.kind === 'molecule') {
+            drawMoleculeTexts(ctx);
+        } else if (plan.model) {
             drawModelTexts(ctx);
         } else {
             if (plan.labels) {
@@ -719,10 +946,10 @@ export const createPalette = (THREE, options = {}) => {
         /**
          * Show the page of a method (ignored for a method the board has no page for).
          *
-         * @param {string} name 'sculpt' or 'model'.
+         * @param {string} name 'sculpt', 'model' or 'molecule'.
          */
         setMethod(name) {
-            const page = name === 'model' ? pages.model : pages.sculpt;
+            const page = Object.prototype.hasOwnProperty.call(pages, name) ? pages[name] : null;
             if (disposed || !page || page === plan) {
                 return;
             }
@@ -753,6 +980,35 @@ export const createPalette = (THREE, options = {}) => {
             state.segments = model.segments;
             state.looparmed = model.looparmed;
             state.bakearmed = model.bakearmed;
+            draw();
+        },
+
+        /**
+         * Show the Molecules page's state (redrawn on a change).
+         *
+         * @param {Object} mol One reused object {element: 'H'…'P', order: 1|2|3, style: 'ball'|'space', selected: boolean,
+         *     free: number (atoms with free bonds), formula: string (Hill, '' for none)}.
+         */
+        setMoleculeState(mol) {
+            if (disposed || !pages.molecule) {
+                return;
+            }
+            const element = String(mol.element || '');
+            const order = Number(mol.order) || 0;
+            const style = String(mol.style || '');
+            const selected = !!mol.selected;
+            const free = Number(mol.free) || 0;
+            const formula = plain(mol.formula);
+            if (drawn && element === state.element && order === state.order && style === state.molstyle &&
+                    selected === state.molselected && free === state.molfree && formula === state.formula) {
+                return;
+            }
+            state.element = element;
+            state.order = order;
+            state.molstyle = style;
+            state.molselected = selected;
+            state.molfree = free;
+            state.formula = formula;
             draw();
         },
 

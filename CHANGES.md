@@ -1,5 +1,15 @@
 # Changes
 
+## Unreleased
+
+- A third way of making: **Molecules**. Build molecules by hand from H, C, N, O, F, Cl, Br, I, S and P; the bonds snap
+  to their real angles, double and triple bonds follow each atom's valence, and the formula is shown as you build
+  (drawn by ChemJax where that filter is on). On the desktop, on touch screens and in VR.
+- The ways of making gain *Molecules only* and *Sculpting, modelling and molecules*.
+- A teacher can set a **molecule to build**, such as C2H6O: students see it as their task, and any structure with
+  that formula and every bond filled counts. The grading page shows each piece's formula and whether it matches.
+- Export includes the molecule as one printable solid, with an option for a flat base.
+
 ## 0.2.3 (2026-12-11) — BETA
 
 - Every table can be sorted by clicking a column heading: the versions of a piece, all the pieces, the contributions on the grading page and the course's list of makerspaces. Each person's choice is remembered.

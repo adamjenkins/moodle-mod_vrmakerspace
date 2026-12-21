@@ -67,6 +67,35 @@ Feature: Create a VR Makerspace activity and see the pieces
     Then I should see "Sculpting only"
     And I should see "Clay cube"
 
+  @javascript
+  Scenario: A teacher sets a molecule to build
+    Given I log in as "teacher1"
+    And I add a vrmakerspace activity to course "Making" section "1" and I fill the form with:
+      | Name              | Alcohols       |
+      | Ways of making    | Molecules only |
+      | Molecule to build | ethanol        |
+    And I should see "Write a molecular formula with element symbols and counts, such as C2H6O."
+    When I set the field "Molecule to build" to "CH3CH2OH"
+    And I press "Save and display"
+    Then I should see "Molecules only"
+    And I should see "Molecule to build"
+    And I should see "C2H6O"
+    And I should see "Nothing (build it with the shape tools)"
+
+  @javascript
+  Scenario: The molecule to build is offered only with molecules
+    Given I log in as "teacher1"
+    And I add a vrmakerspace activity to course "Making" section "1" and I fill the form with:
+      | Name           | Clay animals   |
+      | Ways of making | Sculpting only |
+    When I am on the "Clay animals" "vrmakerspace activity" page
+    Then I should not see "Molecule to build"
+    And I navigate to "Settings" in current page administration
+    And I expand all fieldsets
+    And I should not see "Molecule to build"
+    And I set the field "Ways of making" to "Sculpting, modelling and molecules"
+    And I should see "Molecule to build"
+
   @javascript @_file_upload
   Scenario: A teacher starts the pieces from an uploaded model
     Given I log in as "teacher1"

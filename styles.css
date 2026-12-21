@@ -1633,3 +1633,86 @@
         padding-right: 3.75rem;
     }
 }
+
+/* Molecules: the tray's elements in their CPK colours (set by mod_vrmakerspace/toolbar-lazy), the armed one ringed. */
+.mod_vrmakerspace-studio .mod_vrmakerspace-molelement {
+    min-width: 2.25rem;
+    font-weight: 600;
+    color: #1d2125;
+    background-color: var(--mod-vrmakerspace-element, #e9ecef);
+    border: 1px solid rgba(0, 0, 0, 0.35);
+    /* A drag from the tray is the element's, not the page's scroll. */
+    touch-action: none;
+    user-select: none;
+}
+
+.mod_vrmakerspace-studio .mod_vrmakerspace-molelement.mod_vrmakerspace-moldark {
+    color: #fff;
+}
+
+.mod_vrmakerspace-studio .mod_vrmakerspace-molelement:hover,
+.mod_vrmakerspace-studio .mod_vrmakerspace-molelement:focus-visible {
+    color: inherit;
+    filter: brightness(1.1);
+}
+
+.mod_vrmakerspace-studio .mod_vrmakerspace-molelement.mod_vrmakerspace-moldark:hover,
+.mod_vrmakerspace-studio .mod_vrmakerspace-molelement.mod_vrmakerspace-moldark:focus-visible {
+    color: #fff;
+}
+
+.mod_vrmakerspace-studio .mod_vrmakerspace-molelement.active,
+.mod_vrmakerspace-studio .mod_vrmakerspace-molelement[aria-pressed="true"] {
+    background-color: var(--mod-vrmakerspace-element, #e9ecef);
+    box-shadow: 0 0 0 3px #ff8c1a;
+    z-index: 2;
+}
+
+/* The element dragged from the tray follows the pointer. */
+.mod_vrmakerspace-molghost {
+    position: fixed;
+    z-index: 2000;
+    width: 2rem;
+    height: 2rem;
+    margin: -1rem 0 0 -1rem;
+    border-radius: 50%;
+    border: 1px solid rgba(0, 0, 0, 0.4);
+    color: #1d2125;
+    font-weight: 600;
+    line-height: 2rem;
+    text-align: center;
+    pointer-events: none;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+.mod_vrmakerspace-molghost.mod_vrmakerspace-moldark {
+    color: #fff;
+}
+
+.mod_vrmakerspace-studio .mod_vrmakerspace-molinfo .mod_vrmakerspace-moltask {
+    margin-left: 0.75rem;
+}
+
+.mod_vrmakerspace-studio .mod_vrmakerspace-moldone {
+    color: #1a7f37;
+    font-weight: 600;
+}
+
+.mod_vrmakerspace-studio .mod_vrmakerspace-formula sub,
+.mod_vrmakerspace-quickview .mod_vrmakerspace-formula sub {
+    font-size: 0.75em;
+}
+
+/* The tips, pictures and first-build pictures of Clay and Shapes say nothing about Molecules. */
+.mod_vrmakerspace-studio.mod_vrmakerspace-method-molecule .mod_vrmakerspace-hint,
+.mod_vrmakerspace-studio.mod_vrmakerspace-method-molecule .mod_vrmakerspace-legend-sculpt,
+.mod_vrmakerspace-studio.mod_vrmakerspace-method-molecule .mod_vrmakerspace-legend-model,
+.mod_vrmakerspace-studio.mod_vrmakerspace-method-molecule .mod_vrmakerspace-showme {
+    display: none !important;
+}
+
+/* The export menu's flat base option is a little wider than the menu's buttons. */
+.mod_vrmakerspace-studio .mod_vrmakerspace-printbase {
+    min-width: 16rem;
+    white-space: normal;
+}

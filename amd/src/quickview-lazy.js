@@ -17,9 +17,9 @@
  * The grading page's quick view: a popup with one saved version of a piece that the teacher turns
  * (drag), zooms (wheel, pinch or buttons) and moves (right-drag, Shift+drag or the arrow keys).
  *
- * The version's clay is meshed by the engine's worker and its polygon mesh drawn by the engine client,
- * as in the studio; the renderer and lights follow the studio's view (mod_vrmakerspace/studio-lazy), the
- * camera is three.js's OrbitControls.
+ * The version's clay is meshed by the engine's worker and its polygon mesh and molecule drawn by the engine
+ * client, as in the studio; a molecule's formula shows under the view; the renderer and lights follow the
+ * studio's view (mod_vrmakerspace/studio-lazy), the camera is three.js's OrbitControls.
  *
  * @module     mod_vrmakerspace/quickview-lazy
  * @copyright  2026 Boban Blagojevic
@@ -35,6 +35,7 @@ import Pending from 'core/pending';
 import Templates from 'core/templates';
 import {getString} from 'core/str';
 import {createEngineClient} from 'mod_vrmakerspace/engineclient-lazy';
+import {formulaParts} from 'mod_vrmakerspace/moltools-lazy';
 
 /** Vertical field of view (degrees). */
 const FOV = 40;
@@ -55,6 +56,58 @@ const ZOOM_STEP = 0.8;
  * @returns {string}
  */
 const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/**
+ * Show a molecule's formula under the view, as plain text with the counts in <sub>, or nothing without a molecule.
+ *
+ * @param {HTMLElement} stage The view.
+ * @param {Object|null} data The engine's molecule data.
+ */
+const showFormula = (stage, data) => {
+    const formula = data && typeof data.formula === 'string' ? data.formula : '';
+    let line = stage.parentNode.querySelector('[data-region="molformula"]');
+    if (!formula) {
+        if (line) {
+            line.remove();
+        }
+        return;
+    }
+    if (!line) {
+        line = document.createElement('p');
+        line.className = 'small mt-2 mb-0';
+        line.dataset.region = 'molformula';
+        stage.insertAdjacentElement('afterend', line);
+    }
+    if (line.dataset.formula === formula) {
+        return;
+    }
+    line.dataset.formula = formula;
+    getString('molformula', 'mod_vrmakerspace').then((template) => {
+        if (line.dataset.formula !== formula) {
+            return template;
+        }
+        const node = document.createElement('span');
+        node.className = 'mod_vrmakerspace-formula';
+        formulaParts(formula).forEach((part) => {
+            if (part.sub) {
+                const sub = document.createElement('sub');
+                sub.textContent = part.text;
+                node.appendChild(sub);
+            } else {
+                node.appendChild(document.createTextNode(part.text));
+            }
+        });
+        line.textContent = '';
+        const pieces = String(template).split('{$a}');
+        pieces.forEach((piece, n) => {
+            line.appendChild(document.createTextNode(piece));
+            if (n < pieces.length - 1) {
+                line.appendChild(node.cloneNode(true));
+            }
+        });
+        return template;
+    }).catch(Log.debug);
+};
 
 /**
  * Fetch a saved version.
@@ -163,6 +216,7 @@ const show = (body, workerurl, url) => {
     };
     engine.on('chunks', onShape);
     engine.on('polymesh', onShape);
+    engine.on('molecule', (data) => showFormula(stage, data));
     engine.on('error', (detail) => fail('quickview_failed', new Error(detail && detail.message)));
 
     const resize = () => {

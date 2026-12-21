@@ -91,6 +91,35 @@ final class lib_test extends \advanced_testcase {
     }
 
     /**
+     * Molecules: molecules only start from nothing; the molecule to build is kept in Hill order, dropped when it is
+     * not a formula, and dropped for ways of making without molecules (a form's save, a generator and a restore).
+     */
+    public function test_molecule_settings_normalised(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $clean = fn(array $data) => vrmakerspace_clean_instance_data((object)$data);
+
+        $data = $clean(['methods' => 'molecule', 'startmodel' => 'lump', 'moltarget' => 'CH3CH2OH']);
+        $this->assertSame(['molecule', 'empty', 'C2H6O'], [$data->methods, $data->startmodel, $data->moltarget]);
+        $data = $clean(['methods' => 'all', 'startmodel' => 'meshcube', 'moltarget' => ' H2 O ']);
+        $this->assertSame(['all', 'meshcube', 'H2O'], [$data->methods, $data->startmodel, $data->moltarget]);
+        $data = $clean(['methods' => 'all', 'moltarget' => '<script>']);
+        $this->assertSame('', $data->moltarget);
+        $data = $clean(['methods' => 'molecule']);
+        $this->assertSame('', $data->moltarget);
+        $data = $clean(['methods' => 'both', 'moltarget' => 'H2O']);
+        $this->assertSame('', $data->moltarget);
+        $data = $clean(['methods' => 'sculpt', 'moltarget' => 'H2O']);
+        $this->assertSame('', $data->moltarget);
+
+        $course = $this->getDataGenerator()->create_course(['summary' => '']);
+        $vrmakerspace = $this->getDataGenerator()->create_module('vrmakerspace', ['course' => $course->id,
+            'methods' => 'molecule', 'moltarget' => 'OH2']);
+        $record = $DB->get_record('vrmakerspace', ['id' => $vrmakerspace->id]);
+        $this->assertSame(['molecule', 'empty', 'H2O'], [$record->methods, $record->startmodel, $record->moltarget]);
+    }
+
+    /**
      * The connection: pair forces two people; companion keeps 2..8; individual work is always pair;
      * an unknown value becomes pair.
      */

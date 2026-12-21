@@ -179,6 +179,11 @@ final class studio_helper {
             'autosavems' => self::AUTOSAVE_MS,
             'contributionms' => self::CONTRIBUTION_MS,
             'backurl' => (new \moodle_url('/mod/vrmakerspace/view.php', ['id' => $context->instanceid]))->out(false),
+            // Molecules: the formula the teacher set as the task (Hill order), '' for free building or when the activity
+            // has no molecules; and whether filter_chemjax draws formulas here (the studio then loads its loader).
+            'moltarget' => session_manager::has_molecules($methods)
+                ? molecule::clean_target((string)($vrmakerspace->moltarget ?? '')) : '',
+            'chemjax' => molecule::chemjax_active($context),
         ];
         // Tutorial mode, working on the piece: the guided tour's steps and the user's progress.
         $tutorial = tutorial::studio_config($vrmakerspace, $context, (int)$user->id, $readonly);
@@ -205,20 +210,28 @@ final class studio_helper {
     /**
      * Which controls the studio template shows for the ways of making.
      *
+     * With molecules only the studio opens in the Molecules method (moleculefirst); otherwise in Model or Sculpt, as
+     * before.
+     *
      * @param string $methods one of session_manager::METHODS
      * @param string $model the starting model the studio opens with
-     * @return array{methods: string, cansculpt: bool, canmodel: bool, showmethodswitch: bool, modelfirst: bool}
+     * @return array{methods: string, cansculpt: bool, canmodel: bool, canmolecule: bool, showmethodswitch: bool,
+     *     modelfirst: bool, moleculefirst: bool}
      */
     public static function methods_context(string $methods, string $model): array {
         $methods = session_manager::clean_methods($methods);
-        $canmodel = $methods !== session_manager::METHODS_SCULPT;
+        $cansculpt = session_manager::has_sculpt($methods);
+        $canmodel = session_manager::has_model($methods);
+        $canmolecule = session_manager::has_molecules($methods);
         return [
             'methods' => $methods,
-            'cansculpt' => $methods !== session_manager::METHODS_MODEL,
+            'cansculpt' => $cansculpt,
             'canmodel' => $canmodel,
-            'showmethodswitch' => $methods === session_manager::METHODS_BOTH,
+            'canmolecule' => $canmolecule,
+            'showmethodswitch' => (int)$cansculpt + (int)$canmodel + (int)$canmolecule > 1,
             'modelfirst' => $methods === session_manager::METHODS_MODEL
                 || ($canmodel && $model === session_manager::MODEL_MESHCUBE),
+            'moleculefirst' => $methods === session_manager::METHODS_MOLECULE,
         ];
     }
 

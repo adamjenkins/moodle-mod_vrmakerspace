@@ -337,10 +337,11 @@ function prism(outline, height) {
 const L_OUTLINE = [[0, 0], [0.08, 0], [0.08, 0.04], [0.04, 0.04], [0.04, 0.08], [0, 0.08]];
 
 test('kinds: all but msel are edits', () => {
-    assert.equal(MESH_KINDS.length, 13);
+    // With the 4 molecule kinds (qadd, qbond, qdel, qfill).
+    assert.equal(MESH_KINDS.length, 17);
     assert.ok(MESH_EDIT_KINDS.indexOf('msel') === -1);
     assert.ok(MESH_EDIT_KINDS.indexOf('mbake') !== -1);
-    assert.equal(MESH_EDIT_KINDS.length, 12);
+    assert.equal(MESH_EDIT_KINDS.length, 16);
 });
 
 test('cleanMeshOp: wire order, rounding, unknown keys dropped, idempotent', () => {

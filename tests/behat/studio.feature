@@ -73,3 +73,15 @@ Feature: Open the makerspace studio
     When I am on the "Group whale" "vrmakerspace activity" page logged in as "student1"
     And I follow "Open the makerspace"
     Then I should see "Together with Otters"
+
+  Scenario: An activity with every way of making offers the Molecules method and its task
+    Given the following "activities" exist:
+      | activity     | name     | course | idnumber | methods | moltarget |
+      | vrmakerspace | Alcohols | MAKE   | make5    | all     | C2H6O     |
+    When I am on the "Alcohols" "vrmakerspace activity" page logged in as "student1"
+    And I should see "Sculpting, modelling and molecules"
+    And I should see "C2H6O"
+    And I follow "Open the makerspace"
+    Then "Molecules" "button" should exist
+    And "Inflate" "button" should exist
+    And "Pull out" "button" should exist

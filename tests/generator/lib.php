@@ -94,6 +94,47 @@ class mod_vrmakerspace_generator extends testing_module_generator {
     }
 
     /**
+     * The bytes of a valid version 2 "VRSC" snapshot with a given mesh section: an 8 x 8 x 8 grid and the mesh document
+     * $mesh, both uncompressed, or both compressed as the studio does (deflate-raw, flag bit 0) or as zlib data.
+     *
+     * @param string $mesh the mesh document, JSON
+     * @param string $compression '' for none, 'deflate-raw' (the studio's form) or 'zlib'
+     * @param int $seq the edit sequence number in the header
+     * @return string
+     */
+    public function snapshot_data_with_mesh(string $mesh, string $compression = '', int $seq = 1): string {
+        $grid = str_repeat("\x7f", 512);
+        $flags = 0;
+        if ($compression === 'deflate-raw') {
+            [$grid, $mesh, $flags] = [gzdeflate($grid, 9), gzdeflate($mesh, 9), session_manager::SNAPSHOT_FLAG_DEFLATE];
+        } else if ($compression === 'zlib') {
+            [$grid, $mesh, $flags] = [gzcompress($grid, 9), gzcompress($mesh, 9), session_manager::SNAPSHOT_FLAG_DEFLATE];
+        }
+        $payload = pack('V', strlen($grid)) . $grid . $mesh;
+        return session_manager::SNAPSHOT_MAGIC
+            . pack('vvvvvv', session_manager::SNAPSHOT_VERSION, $flags, 8, 8, 8, 0)
+            . pack('g', 0.004)
+            . pack('g', 0.012)
+            . pack('V', $seq)
+            . str_repeat("\0", 16)
+            . pack('V', strlen($payload))
+            . $payload;
+    }
+
+    /**
+     * The mesh document of a piece holding a molecule and nothing else (the engine's serializeDoc(), MOLECULES-CONTRACT
+     * §3).
+     *
+     * @param array $atoms [id, element] pairs; each atom is stored at the origin (the layout places it)
+     * @param array $bonds [lo, hi, order] triples
+     * @return string JSON
+     */
+    public function molecule_mesh(array $atoms, array $bonds): string {
+        $a = array_map(fn(array $atom) => [$atom[0], $atom[1], 0, 0, 0], $atoms);
+        return json_encode(['v' => [], 'f' => [], 's' => [], 'q' => ['a' => $a, 'b' => $bonds]]);
+    }
+
+    /**
      * Save a version of a piece.
      *
      * @param stdClass $session the session row

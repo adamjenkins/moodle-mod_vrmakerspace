@@ -3,6 +3,32 @@
 All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- Molecules (MOLECULES-CONTRACT 2026-12-22): `methods` gains `molecule` and `all` (`session_manager::METHODS_MOLECULE`,
+  `METHODS_ALL`, with `has_sculpt()`, `has_model()`, `has_molecules()`); molecules only starts from `empty`
+  (`startmodel_needsnothing`).
+- `vrmakerspace.moltarget` (CHAR 40, nullable; upgrade step 2026122200): the formula to build, stored in Hill order by
+  `vrmakerspace_clean_instance_data()` and dropped when it is not a formula or the activity has no molecules. Form field
+  with help and validation (`mod_vrmakerspace_mod_form::moltarget_error()`), backup and restore (restore cleans it).
+- `classes/local/molecule.php`: the formula parser and Hill order (as `js/engine/molecule.js`), the molecule of a
+  saved version (the mesh section's `q`, inflated from deflate-raw, zlib or gzip), its summary (formula, complete,
+  components, free) and the task match.
+- The studio configuration gains `moltarget` and `chemjax`; with ChemJax on, the studio page loads
+  `filter_chemjax/loader`. `studio_helper::methods_context()` gains `canmolecule` and `moleculefirst`.
+- Grading page: a Molecule line per piece for activities with molecules (formula, through ChemJax where the filter is
+  on, and Matches / Does not match). It is computed from the file, so it cannot be sorted. The activity page shows
+  the molecule to build.
+- Tests: `tests/local/molecule_test.php`, additions to `mod_form_test`, `lib_test`, `studio_helper_test`,
+  `backup_restore_test`; Behat scenarios in `activity.feature` and `studio.feature`.
+
+### Changed
+
+- Tutorial steps and `tutorial::model_first()` read the ways of making through `has_sculpt()`/`has_model()`, so
+  *Sculpting, modelling and molecules* gets both chapters and molecules only gets neither.
+
 ## [0.2.3] - 2026-12-11
 
 ### Added

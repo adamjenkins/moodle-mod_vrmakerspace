@@ -28,13 +28,15 @@
  *   {type: 'promote'}               every pending op becomes confirmed
  *   {type: 'load', id, snapshot}    → {type: 'loaded', id, seq, epoch} (replaces both states)
  *   {type: 'serialize', id, epoch}  → {type: 'serialized', id, bytes: ArrayBuffer, seq}
- *   {type: 'export', id, format}    → {type: 'exported', id, bytes: ArrayBuffer, report} (stl|glb|3mf)
+ *   {type: 'export', id, format, print: {base: boolean}?}  → {type: 'exported', id, bytes: ArrayBuffer, report}
+ *       (stl|glb|3mf); a molecule is included as one solid, cut flat at the bottom with print.base
  *   {type: 'stats', id}             → {type: 'stats', id, seq, pending, contributions}
  *   {type: 'preview', op}           show an adjustable mesh tool's result (never sent); op null clears it
  * worker → main, unsolicited:
  *   {type: 'chunks', chunks: [{key: 'cx,cy,cz', positions, normals, indices}]} (buffers transferred,
  *       empty arrays remove the chunk), at most every 33 ms;
- *   {type: 'polymesh', data: polymesh.renderData(display mesh)} (buffers transferred), same throttle;
+ *   {type: 'polymesh', data: polymesh.renderData(display mesh), molecule: molecule.moleculeData(display mesh)}
+ *       (data's buffers transferred; molecule a plain object, not transferred), same throttle;
  *   {type: 'meshrefused', op, reason} an own local or confirmed mesh op changed nothing, reason as
  *       polyops.applyMeshOp gives it (each op told once);
  *   {type: 'rejected', op, reason};  {type: 'error', id?, message}.
@@ -56,7 +58,8 @@ const QUERY = self.location.search || '';
 /**
  * Lazily imported modules.
  *
- * @type {{engine: object, mesher: object, tetmesh: object, exporter: object, validate: object, polymesh: object}|null}
+ * @type {{engine: object, mesher: object, tetmesh: object, exporter: object, validate: object, polymesh: object,
+ *     molecule: object}|null}
  */
 let modules = null;
 
@@ -82,15 +85,16 @@ let queue = Promise.resolve();
  */
 async function loadModules() {
     if (!modules) {
-        const [engineModule, mesher, tetmesh, exporter, validate, polymesh] = await Promise.all([
+        const [engineModule, mesher, tetmesh, exporter, validate, polymesh, molecule] = await Promise.all([
             import('./engine.js' + QUERY),
             import('./mesher.js' + QUERY),
             import('./tetmesh.js' + QUERY),
             import('./export.js' + QUERY),
             import('./validate.js' + QUERY),
             import('./polymesh.js' + QUERY),
+            import('./molecule.js' + QUERY),
         ]);
-        modules = {engine: engineModule, mesher, tetmesh, exporter, validate, polymesh};
+        modules = {engine: engineModule, mesher, tetmesh, exporter, validate, polymesh, molecule};
     }
     return modules;
 }
@@ -188,7 +192,9 @@ function postPolymesh() {
     if (!engine.takePolyDirty()) {
         return false;
     }
-    const data = modules.polymesh.renderData(engine.polyDisplay);
+    const doc = engine.polyDisplay;
+    const data = modules.polymesh.renderData(doc);
+    const molecule = modules.molecule.moleculeData(doc);
     const transfer = [];
     Object.keys(data).forEach((key) => {
         if (!ArrayBuffer.isView(data[key])) {
@@ -200,7 +206,7 @@ function postPolymesh() {
             transfer.push(buffer);
         }
     });
-    self.postMessage({type: 'polymesh', data}, transfer);
+    self.postMessage({type: 'polymesh', data, molecule}, transfer);
     return true;
 }
 
@@ -292,15 +298,21 @@ function needEngine() {
  * Builds the export of the display state: the clay as one closed, manifold mesh (marching tetrahedra; the
  * display's surface nets can be non-manifold where two surfaces share a cell) merged with the mesh layer,
  * the file and its printability report. An empty clay layer gives only the mesh and an empty mesh layer
- * only the clay.
+ * only the clay. A molecule is added as one closed solid (molecule.moleculeSolid), cut flat at its bottom when
+ * print.base is set. Everything is read before the first await, so the state is the one at the request.
  *
  * @param {object} grid The display grid.
  * @param {object} doc The display mesh document (without a tool's preview).
  * @param {string} format 'stl', 'glb' or '3mf'.
+ * @param {?{base: boolean}} print The print options, or null.
  * @returns {Promise<{bytes: ArrayBuffer, report: object}>} The file and report.
  */
-async function buildExport(grid, doc, format) {
-    const mesh = modules.polymesh.mergeMeshes(modules.tetmesh.meshManifold(grid), modules.polymesh.exportMesh(doc));
+async function buildExport(grid, doc, format, print) {
+    let mesh = modules.polymesh.mergeMeshes(modules.tetmesh.meshManifold(grid), modules.polymesh.exportMesh(doc));
+    if (doc.hasMolecule()) {
+        const base = !!(print && typeof print === 'object' && print.base);
+        mesh = modules.polymesh.mergeMeshes(mesh, modules.molecule.moleculeSolid(doc, null, {base}));
+    }
     let bytes;
     if (format === 'stl') {
         bytes = await modules.exporter.toSTL(mesh);
@@ -390,7 +402,7 @@ async function handle(msg) {
         }
         case 'export': {
             const e = needEngine();
-            buildExport(e.display, e.MD, msg.format).then(({bytes, report}) => {
+            buildExport(e.display, e.MD, msg.format, msg.print || null).then(({bytes, report}) => {
                 self.postMessage({type: 'exported', id: msg.id, bytes, report}, [bytes]);
                 return null;
             }).catch((err) => postError(err, msg.id));

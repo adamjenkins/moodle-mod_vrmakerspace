@@ -33,6 +33,10 @@
  * before-image and the after-image of every vertex and face the stroke changed, and applies the
  * difference to whatever is there now.
  *
+ * The document also holds a molecule (molecule.js): atoms and bonds beside the vertices and faces, changed
+ * only through addAtom, delAtom, setBond and delBond, so the same Capture, undo and snapshot carry them.
+ * An atom's stored position matters only while it is the smallest id of its molecule (the layout's root).
+ *
  * Dependency-free ES module: it runs in a module Web Worker and in Node (node --test).
  *
  * @module     mod_vrmakerspace/engine/polymesh
@@ -41,6 +45,7 @@
  */
 
 import {R5} from './mathx.js';
+import {ELEMENTS, ELEMENT_DATA, MAX_ATOMS, usedValence} from './molecule.js';
 
 /** Most vertices a document can hold. */
 export const MAX_VERTS = 20000;
@@ -66,7 +71,7 @@ export const MAX_DOC_AUTHORS = 4096;
 /** Ended mesh strokes kept per author. */
 export const MAX_MESH_RECORDS = 50;
 
-/** Vertex and face images kept by a MeshHistory in all, across authors (oldest strokes evicted first). */
+/** Vertex, face, atom and bond images kept by a MeshHistory in all, across authors (oldest strokes evicted first). */
 export const MAX_HISTORY_ELEMENTS = 500000;
 
 /** Most times one mbake voxelises: a bound on the work when many parts overlap (bakeGroups). */
@@ -156,6 +161,17 @@ function cleanCoord(v) {
 }
 
 /**
+ * The two ids of an edge or bond key.
+ *
+ * @param {string} key The key, `${lo}_${hi}`.
+ * @returns {number[]} [lo, hi].
+ */
+function keyEnds(key) {
+    const at = key.indexOf('_');
+    return [Number(key.slice(0, at)), Number(key.slice(at + 1))];
+}
+
+/**
  * The stored form of a position.
  *
  * @param {number[]} xyz [x, y, z].
@@ -185,6 +201,10 @@ export class Capture {
         this.verts = new Map();
         /** Face id → vertex list before the stroke, null when it did not exist. @type {Map<number, ?number[]>} */
         this.faces = new Map();
+        /** Atom id → [el, x, y, z] before the stroke, null when it did not exist. @type {Map<number, ?Array>} */
+        this.atoms = new Map();
+        /** Bond key → [order] before the stroke, null when it did not exist. @type {Map<string, ?number[]>} */
+        this.bonds = new Map();
         /** The document last written through this capture. @type {?PolyDoc} */
         this.doc = null;
     }
@@ -214,6 +234,34 @@ export class Capture {
         this.doc = doc;
         if (!this.faces.has(id)) {
             this.faces.set(id, doc.faces.get(id) || null);
+        }
+    }
+
+    /**
+     * Notes an atom about to change, unless it was already noted.
+     *
+     * @param {PolyDoc} doc The document.
+     * @param {number} id The atom id.
+     * @returns {void}
+     */
+    touchAtom(doc, id) {
+        this.doc = doc;
+        if (!this.atoms.has(id)) {
+            this.atoms.set(id, doc.atoms.get(id) || null);
+        }
+    }
+
+    /**
+     * Notes a bond about to change, unless it was already noted.
+     *
+     * @param {PolyDoc} doc The document.
+     * @param {string} key The bond key.
+     * @returns {void}
+     */
+    touchBond(doc, key) {
+        this.doc = doc;
+        if (!this.bonds.has(key)) {
+            this.bonds.set(key, doc.bonds.get(key) || null);
         }
     }
 }
@@ -283,6 +331,10 @@ export class PolyDoc {
         this.faces = new Map();
         /** Author → selection as stored; edges as flat lo, hi pairs. @type {Map<string, {md: string, items: number[]}>} */
         this.sel = new Map();
+        /** Atom id → frozen [el, x, y, z]: el of ELEMENTS, the stored position. @type {Map<number, Array>} */
+        this.atoms = new Map();
+        /** edgeKey(lo, hi) → frozen [order], order 1..3, both atoms existing. @type {Map<string, number[]>} */
+        this.bonds = new Map();
         /** The Capture of the stroke being applied, or null. @type {?Capture} */
         this.rec = null;
     }
@@ -296,6 +348,8 @@ export class PolyDoc {
         const doc = new PolyDoc();
         doc.verts = new Map(this.verts);
         doc.faces = new Map(this.faces);
+        doc.atoms = new Map(this.atoms);
+        doc.bonds = new Map(this.bonds);
         for (const [author, stored] of this.sel) {
             doc.sel.set(author, {md: stored.md, items: stored.items.slice()});
         }
@@ -309,6 +363,90 @@ export class PolyDoc {
      */
     isEmpty() {
         return this.verts.size === 0 && this.faces.size === 0;
+    }
+
+    /**
+     * Whether the document holds a molecule.
+     *
+     * @returns {boolean} True with at least one atom.
+     */
+    hasMolecule() {
+        return this.atoms.size > 0;
+    }
+
+    /**
+     * Adds an atom (or replaces one with the same id).
+     *
+     * @param {number} id The new id.
+     * @param {string} el Its element, one of ELEMENTS.
+     * @param {number[]} xyz Its stored position; rounded and clamped.
+     * @returns {void}
+     */
+    addAtom(id, el, xyz) {
+        if (this.rec) {
+            this.rec.touchAtom(this, id);
+        }
+        const p = cleanPosition(xyz);
+        this.atoms.set(id, Object.freeze([el, p[0], p[1], p[2]]));
+    }
+
+    /**
+     * Deletes an atom and its bonds.
+     *
+     * @param {number} id The id; nothing happens when there is none.
+     * @returns {void}
+     */
+    delAtom(id) {
+        if (!this.atoms.has(id)) {
+            return;
+        }
+        const gone = [];
+        for (const key of this.bonds.keys()) {
+            const ends = keyEnds(key);
+            if (ends[0] === id || ends[1] === id) {
+                gone.push(ends);
+            }
+        }
+        gone.forEach((ends) => this.delBond(ends[0], ends[1]));
+        if (this.rec) {
+            this.rec.touchAtom(this, id);
+        }
+        this.atoms.delete(id);
+    }
+
+    /**
+     * Creates a bond or sets its order. It is the caller's business that both atoms exist and that their
+     * valences allow it.
+     *
+     * @param {number} a An atom id.
+     * @param {number} b The other atom id.
+     * @param {number} order 1, 2 or 3.
+     * @returns {void}
+     */
+    setBond(a, b, order) {
+        const key = edgeKey(a, b);
+        if (this.rec) {
+            this.rec.touchBond(this, key);
+        }
+        this.bonds.set(key, Object.freeze([order]));
+    }
+
+    /**
+     * Deletes a bond.
+     *
+     * @param {number} a An atom id.
+     * @param {number} b The other atom id.
+     * @returns {void}
+     */
+    delBond(a, b) {
+        const key = edgeKey(a, b);
+        if (!this.bonds.has(key)) {
+            return;
+        }
+        if (this.rec) {
+            this.rec.touchBond(this, key);
+        }
+        this.bonds.delete(key);
     }
 
     /**
@@ -976,7 +1114,9 @@ export function mergeMeshes(a, b) {
 
 /**
  * The mesh section of a snapshot: UTF-8 JSON {"v":[[id,x,y,z],…],"f":[[id,[v…]],…],"s":[[author,md,[items]],…]},
- * everything in Map order. Selections are written as stored, stale items included (see the file comment).
+ * everything in Map order. Selections are written as stored, stale items included (see the file comment). Only
+ * when there are atoms, ,"q":{"a":[[id,el,x,y,z],…],"b":[[lo,hi,order],…]} follows, so a document without a
+ * molecule keeps the bytes it always had.
  *
  * @param {PolyDoc} doc The document.
  * @returns {Uint8Array} The bytes.
@@ -995,7 +1135,20 @@ export function serializeDoc(doc) {
         const items = stored.md === 'e' && stored.items.length % 2 ? stored.items.slice(0, -1) : stored.items;
         s.push(JSON.stringify([author, stored.md, items]));
     }
-    return new TextEncoder().encode(`{"v":[${v.join(',')}],"f":[${f.join(',')}],"s":[${s.join(',')}]}`);
+    let q = '';
+    if (doc.atoms.size) {
+        const a = [];
+        for (const [id, atom] of doc.atoms) {
+            a.push(JSON.stringify([id, atom[0], atom[1], atom[2], atom[3]]));
+        }
+        const b = [];
+        for (const [key, bond] of doc.bonds) {
+            const ends = keyEnds(key);
+            b.push(JSON.stringify([ends[0], ends[1], bond[0]]));
+        }
+        q = `,"q":{"a":[${a.join(',')}],"b":[${b.join(',')}]}`;
+    }
+    return new TextEncoder().encode(`{"v":[${v.join(',')}],"f":[${f.join(',')}],"s":[${s.join(',')}]${q}}`);
 }
 
 /**
@@ -1021,7 +1174,8 @@ function isId(v) {
 /**
  * Reads a mesh section, strictly: limits, safe integers, finite coordinates in range and rounded, face
  * lists of distinct existing vertices, no repeated ids. Selection items are only checked for form, for
- * they may name things since deleted.
+ * they may name things since deleted. A molecule (q) has 1..MAX_ATOMS atoms of ELEMENTS with unique ids, and
+ * bonds lo < hi between existing atoms, of order 1..3, not repeated, with no atom over its max valence.
  *
  * @param {Uint8Array|ArrayBuffer} bytes The output of serializeDoc.
  * @returns {PolyDoc} The document; serializing it gives the same bytes.
@@ -1044,7 +1198,8 @@ export function parseDoc(bytes) {
     } catch {
         throw invalid('not JSON');
     }
-    if (root === null || typeof root !== 'object' || Array.isArray(root) || Object.keys(root).length !== 3
+    if (root === null || typeof root !== 'object' || Array.isArray(root)
+            || Object.keys(root).length !== (root.q === undefined ? 3 : 4)
             || !Array.isArray(root.v) || !Array.isArray(root.f) || !Array.isArray(root.s)) {
         throw invalid('bad structure');
     }
@@ -1095,7 +1250,57 @@ export function parseDoc(bytes) {
         }
         doc.sel.set(row[0], {md: row[1], items: row[2]});
     }
+    if (root.q !== undefined) {
+        parseMolecule(doc, root.q);
+    }
     return doc;
+}
+
+/**
+ * Reads the molecule of a mesh section into a document, strictly (see parseDoc).
+ *
+ * @param {PolyDoc} doc The document.
+ * @param {*} q The parsed "q" value.
+ * @returns {void}
+ * @throws {Error} 'snapshotinvalid: …' when anything is wrong.
+ */
+function parseMolecule(doc, q) {
+    if (q === null || typeof q !== 'object' || Array.isArray(q) || Object.keys(q).length !== 2
+            || !Array.isArray(q.a) || !Array.isArray(q.b)) {
+        throw invalid('bad molecule');
+    }
+    if (q.a.length < 1 || q.a.length > MAX_ATOMS || q.b.length > MAX_ATOMS * 3) {
+        throw invalid('molecule over the limits');
+    }
+    for (const row of q.a) {
+        if (!Array.isArray(row) || row.length !== 5 || !isId(row[0]) || doc.atoms.has(row[0])
+                || typeof row[1] !== 'string' || ELEMENTS.indexOf(row[1]) === -1) {
+            throw invalid('bad atom');
+        }
+        for (let a = 2; a < 5; a++) {
+            const c = row[a];
+            if (!Number.isFinite(c) || Math.abs(c) > MAX_COORD_MESH || R5(c) !== c) {
+                throw invalid('bad atom coordinate');
+            }
+        }
+        doc.addAtom(row[0], row[1], [row[2], row[3], row[4]]);
+    }
+    const used = new Map();
+    for (const row of q.b) {
+        if (!Array.isArray(row) || row.length !== 3 || !isId(row[0]) || !isId(row[1]) || row[0] >= row[1]
+                || !doc.atoms.has(row[0]) || !doc.atoms.has(row[1]) || doc.bonds.has(edgeKey(row[0], row[1]))
+                || !Number.isInteger(row[2]) || row[2] < 1 || row[2] > 3) {
+            throw invalid('bad bond');
+        }
+        for (let e = 0; e < 2; e++) {
+            const total = (used.get(row[e]) || 0) + row[2];
+            if (total > ELEMENT_DATA[doc.atoms.get(row[e])[0]].max) {
+                throw invalid('bond over the valence');
+            }
+            used.set(row[e], total);
+        }
+        doc.setBond(row[0], row[1], row[2]);
+    }
 }
 
 /**
@@ -1127,7 +1332,11 @@ function sameImage(a, b) {
  * 1. vertices that are to come back are re-added at `to` (unless their id exists, or the mesh is full);
  * 2. vertices it moved get current + (to − from), rounded (when they still exist);
  * 3. faces: `to` null → deleted if present; otherwise set or added when all its vertices exist, else skipped;
- * 4. vertices that are to go are deleted when no face uses them.
+ * 4. vertices that are to go are deleted when no face uses them;
+ * 5. atoms that are to come back are re-added (unless their id exists, or the molecule is full);
+ * 6. bonds, only where both atoms exist: first those to go or to lose order, then those to come or to gain
+ *    order, each only when both atoms' valences allow it (others may have bonded them since);
+ * 7. atoms that are to go are deleted with their bonds.
  *
  * @param {object} rec The record.
  * @param {PolyDoc} doc The document.
@@ -1136,6 +1345,65 @@ function sameImage(a, b) {
  * @returns {void}
  */
 function applyRecord(rec, doc, from, to) {
+    applyMeshRecord(rec, doc, from, to);
+    applyMoleculeRecord(rec, doc, from, to);
+}
+
+/**
+ * Steps 5 to 7 of applyRecord: the molecule.
+ *
+ * @param {object} rec The record.
+ * @param {PolyDoc} doc The document.
+ * @param {string} from Key of the image to go from.
+ * @param {string} to Key of the image to go to.
+ * @returns {void}
+ */
+function applyMoleculeRecord(rec, doc, from, to) {
+    for (const [id, image] of rec.atoms) {
+        const target = image[to];
+        if (target && !doc.atoms.has(id) && doc.atoms.size < MAX_ATOMS) {
+            doc.addAtom(id, target[0], [target[1], target[2], target[3]]);
+        }
+    }
+    for (let pass = 0; pass < 2; pass++) {
+        for (const [key, image] of rec.bonds) {
+            const ends = keyEnds(key);
+            if (!doc.atoms.has(ends[0]) || !doc.atoms.has(ends[1])) {
+                continue;
+            }
+            const now = doc.bonds.get(key);
+            const current = now ? now[0] : 0;
+            const wanted = image[to] ? image[to][0] : 0;
+            if (wanted === current || (pass === 0) !== (wanted < current)) {
+                continue;
+            }
+            if (!wanted) {
+                doc.delBond(ends[0], ends[1]);
+                continue;
+            }
+            const fits = ends.every((id) => usedValence(doc, id) - current + wanted <= ELEMENT_DATA[doc.atoms.get(id)[0]].max);
+            if (fits) {
+                doc.setBond(ends[0], ends[1], wanted);
+            }
+        }
+    }
+    for (const [id, image] of rec.atoms) {
+        if (!image[to]) {
+            doc.delAtom(id);
+        }
+    }
+}
+
+/**
+ * Steps 1 to 4 of applyRecord: vertices and faces.
+ *
+ * @param {object} rec The record.
+ * @param {PolyDoc} doc The document.
+ * @param {string} from Key of the image to go from.
+ * @param {string} to Key of the image to go to.
+ * @returns {void}
+ */
+function applyMeshRecord(rec, doc, from, to) {
     let goes = false;
     for (const [id, image] of rec.verts) {
         const target = image[to];
@@ -1265,7 +1533,8 @@ export class MeshHistory {
         if (!target) {
             return null;
         }
-        const rec = {author, stroke, verts: new Map(), faces: new Map(), undone: false, removed: false, size: 0};
+        const rec = {author, stroke, verts: new Map(), faces: new Map(), atoms: new Map(), bonds: new Map(), undone: false,
+            removed: false, size: 0};
         for (const [id, before] of cur.verts) {
             const after = target.verts.get(id) || null;
             if (!sameImage(before, after)) {
@@ -1278,7 +1547,19 @@ export class MeshHistory {
                 rec.faces.set(id, {before, after});
             }
         }
-        rec.size = rec.verts.size + rec.faces.size;
+        for (const [id, before] of cur.atoms) {
+            const after = target.atoms.get(id) || null;
+            if (!sameImage(before, after)) {
+                rec.atoms.set(id, {before, after});
+            }
+        }
+        for (const [key, before] of cur.bonds) {
+            const after = target.bonds.get(key) || null;
+            if (!sameImage(before, after)) {
+                rec.bonds.set(key, {before, after});
+            }
+        }
+        rec.size = rec.verts.size + rec.faces.size + rec.atoms.size + rec.bonds.size;
         if (!rec.size) {
             return null;
         }

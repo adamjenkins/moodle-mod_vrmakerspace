@@ -31,6 +31,7 @@
     * startmodel - name of the starting model
     * workmode - individual or group work
     * hasconnection, connection - group work: how the members work together
+    * hasmoltarget, moltarget - molecules: the formula students are asked to build (plain text)
     * groupselector - rendered group selector HTML, or empty
     * cangrade, gradeurl - the grading page link
     * hassculpture, sculpture - the user's piece: sessionid, owner, status, isclosed, studiourl, hasplain, plain (list of
@@ -53,6 +54,8 @@
         "workmode": "Individual",
         "hasconnection": false,
         "connection": "",
+        "hasmoltarget": true,
+        "moltarget": "C2H6O",
         "groupselector": "",
         "cangrade": true,
         "gradeurl": "#",
@@ -95,6 +98,10 @@
     <dl class="row mx-0 mb-3">
         <dt class="col-sm-3">{{#str}} methods, mod_vrmakerspace {{/str}}</dt>
         <dd class="col-sm-9">{{methods}}</dd>
+        {{#hasmoltarget}}
+            <dt class="col-sm-3">{{#str}} moltarget, mod_vrmakerspace {{/str}}</dt>
+            <dd class="col-sm-9">{{moltarget}}</dd>
+        {{/hasmoltarget}}
         <dt class="col-sm-3">{{#str}} startmodel, mod_vrmakerspace {{/str}}</dt>
         <dd class="col-sm-9">{{startmodel}}</dd>
         <dt class="col-sm-3">{{#str}} workmode, mod_vrmakerspace {{/str}}</dt>

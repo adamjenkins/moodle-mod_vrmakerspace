@@ -4,7 +4,7 @@ VR Makerspace is a Moodle activity in which students make a 3D piece, alone or t
 in one shared piece, in a VR headset (WebXR, for example the Meta Quest browser) or in an ordinary desktop
 browser with mouse and keyboard. They can use two ways of making on the same piece, even at the same
 time as each other: **sculpting** clay with brushes, and **modelling** a polygon mesh with Blender-like
-tools. Saves are kept as versions (up to 100 per piece: the first and the newest are always kept, and saves a
+tools. A third way, **molecules**, builds molecules by hand from atoms whose bonds snap to their real angles. Saves are kept as versions (up to 100 per piece: the first and the newest are always kept, and saves a
 few seconds apart update the newest version); teachers look at every piece and every version in 3D, see how
 much each member of a group contributed, and grade the pieces in the gradebook. Pieces export to STL,
 glTF and 3MF for 3D printing.
@@ -43,10 +43,13 @@ audio were not tested for this release.
 ## Settings of an activity
 
 - **Ways of making**: *Sculpting and modelling* (each person switches whenever they like), *Sculpting
-  only* or *Modelling only*.
+  only*, *Modelling only*, *Molecules only*, or *Sculpting, modelling and molecules*.
+- **Molecule to build** (with molecules): a molecular formula such as `C2H6O`, the students' task; leave it empty for
+  free building. It is stored in Hill order (`CH3CH2OH` becomes `C2H6O`); a formula with unknown elements, lower-case
+  symbols or more than 120 atoms is refused.
 - **Starting model**: clay lump, clay sphere, clay cube, a polygon cube, nothing, or an uploaded model.
   Every new piece starts from it. Modelling only allows the polygon cube and nothing, since clay could not
-  be changed; sculpting only allows everything but the polygon cube.
+  be changed; molecules only allows nothing; sculpting only allows everything but the polygon cube.
 - **Model file** (uploaded model): an STL, OBJ or glTF binary (.glb) file of up to 32 MB and 500 000
   triangles. It is centred, scaled so its longest side is 22 cm, and turned into clay of about 4 mm
   detail in each browser (colours and textures are dropped; closed models work best).
@@ -207,6 +210,26 @@ arm's reach, and held it paints a selection; with a tool, it uses the tool, and 
 rotates. The right stick adjusts bevel or inset width or segments, and the left grip moves the whole piece.
 With hand tracking, pinch for the trigger. A shape from the palette appears at your hand.
 
+### Molecules
+
+Atoms and bonds are part of the piece's mesh document, so they are saved, undone, versioned and shared with a
+partner like any other edit. The layout is worked out from the bonds the same way in every browser: water is bent,
+methane a tetrahedron, carbon dioxide straight, ethene flat, and a benzene ring closes flat.
+
+- The **Atoms** tray offers H, C, N, O, F, Cl, Br, I, S and P in CPK colours. Drag an element onto an atom to bond
+  it there (single, or the bond chosen on the panel); drop it on empty space to start a new atom. Or click an element
+  to arm it, then click an atom or empty space.
+- Click a bond to make it double, triple and single again, as far as both atoms' valences allow. Click an atom and
+  press Delete (or **Delete atom**) to remove it with its bonds. **Add hydrogens** fills every free bond with H.
+- **Ball and stick** or **Space filling**. The formula is shown live in Hill order, drawn by ChemJax where the
+  ChemJax filter (`filter_chemjax`) is on in the course.
+- Desktop: drag elsewhere to turn the molecule; H adds hydrogens; 1, 2 and 3 choose the bond for the next atom.
+- VR: the palette has a Molecules page. Point at an atom and pull the right trigger to bond the chosen atom there;
+  the trigger on a bond changes its order; the left grip moves the piece.
+- **The task**: with a molecule to build, the studio shows "Build C2H6O" and whether the molecule matches. It
+  matches when the piece holds one molecule with that formula and every atom has a normal valence filled, so any
+  isomer counts (ethanol and dimethyl ether both answer C2H6O). There is no automatic grade.
+
 ### Saving and export
 
 The studio saves a new version every minute while the piece changes, when you choose **Save now**, and
@@ -214,7 +237,8 @@ when you leave. In group work one studio saves for everyone. A closed piece open
 
 Export: **STL** and **3MF** for 3D printing (millimetres, Z up), **glTF binary (.glb)** for 3D software
 (metres, Y up), clay and mesh together. The studio reports the size and whether the model is watertight
-and manifold.
+and manifold. A molecule is exported as one watertight solid, balls and sticks joined, with sticks at least 2.5 mm
+thick; **Flat base for 3D printing** cuts it flat at the bottom so it prints without supports.
 
 The clay is a signed distance field of 128 × 128 × 128 voxels of 4 mm (a 51.2 cm cube), meshed with surface
 nets in a Web Worker. The mesh holds up to 20 000 vertices and 20 000 faces of up to 64 sides each.
@@ -235,6 +259,9 @@ stored.
   field per student; a group's piece also has "Give every member of the group this grade". Grades go to
   the gradebook. **Quick view** opens the latest version in a popup: drag to turn it, scroll or pinch (or
   the Zoom buttons) to zoom, right-drag, Shift+drag or the arrow keys to move it.
+- With molecules, each piece on the grading page shows the formula of its latest version and, with a molecule to
+  build, whether it matches (Matches C2H6O, or Does not match C2H6O). The formula is read from the saved file on the
+  server, so this line cannot be sorted.
 - Users with *Open, close and reset pieces* (`mod/vrmakerspace:managesessions`) close a piece (it can be
   viewed and graded, not changed), reopen it, or reset it (every version and the recorded contributions
   are deleted), each after a confirmation.

@@ -77,5 +77,17 @@ function xmldb_vrmakerspace_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026112700, 'vrmakerspace');
     }
 
+    if ($oldversion < 2026122200) {
+        // Molecules: the formula a molecules activity asks students to build. The ways of making gain "molecule" and
+        // "all", which fit the methods column as it is.
+        $table = new xmldb_table('vrmakerspace');
+        $field = new xmldb_field('moltarget', XMLDB_TYPE_CHAR, '40', null, null, null, null, 'methods');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        upgrade_mod_savepoint(true, 2026122200, 'vrmakerspace');
+    }
+
     return true;
 }

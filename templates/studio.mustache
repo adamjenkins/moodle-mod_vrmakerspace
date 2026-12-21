@@ -18,7 +18,7 @@
     @template mod_vrmakerspace/studio
 
     The studio: the task strip, the top row (method, undo and redo, save state, the More menu), the tools of the
-    Clay (sculpt) and the Shapes (model) method, the 3D canvas with the controls pictures, the help panel and the
+    Clay (sculpt), the Shapes (model) and the Molecules method, the 3D canvas with the controls pictures, the help panel and the
     next-step tip, and the status line. The mod_vrmakerspace/studio-lazy module binds to it and starts the 3D view;
     mod_vrmakerspace/guide runs the first-use help (tip, pictures, help, saved state, fewer or more tools, the people
     of a group piece, the phone's tool tray).
@@ -31,15 +31,17 @@
     Data attributes required for JS:
     * data-region="mod_vrmakerspace-studioroot" data-title data-config: the studio root, the activity name and the
       studio's configuration (JSON, read by init())
-    * data-region toolbar, methodswitch, sculptpanel, modelpanel, size, strength, shapeoptions, shape, textfield, text,
+    * data-region toolbar, methodswitch, sculptpanel, modelpanel, molpanel, size, strength, shapeoptions, shape, textfield, text,
       segments, stage, canvas, loading, nowebgl, failed, bakeconfirm, statustext, message, openedges, sculpthelp, modelhelp,
-      vrhelp, vrmodelhelp; exportmenu, addshapemenu, selectmodes, axislock (what the tutorial's steps point at)
+      vrhelp, vrmodelhelp, molhelp, vrmolhelp, molformula, moltask, moltasktarget, moltaskstate, moltaskhint, moltray,
+      exportprintbase, exportprintbasebox; exportmenu, addshapemenu, selectmodes, axislock (what the tutorial's steps point at)
     * data-region goal, savedstate, legend, helppanel, hint, members, modelscroll, segmentsbox, segmentslabel, tray,
       filegroup, showme, brush
       (the guide)
     * data-action tool (with data-tool), mirror, undo, redo, save, export (with data-format), vr, fullscreen,
       method (with data-method), selectmode (with data-mode), select (with data-select), addshape (with data-shape),
       modelaction (with data-tool), axis (with data-axis), oneshot (with data-oneshot), bakeconfirm, bakecancel, tutorial,
+      molelement (with data-element), molorder (with data-order), molfill, moldelete, molstyle (with data-style),
       moretools, help, hidehint, showme, brush
     * data-advanced - a tool or heading that only shows with More tools
     * data-basiconly - a control that only shows with the basic tools (Brush: with More the sliders show in the row)
@@ -49,11 +51,13 @@
     * title - the activity name
     * piecetitle - whose piece this is, and which version (plain text): the page's heading
     * backurl - the activity page
-    * methods - the ways of making the activity allows: both, sculpt or model
+    * methods - the ways of making the activity allows: both, sculpt, model, molecule or all
     * cansculpt - true when the activity has the Sculpt method: without it, the Sculpt controls are not rendered
     * canmodel - true when the activity has the Model method: without it, the Model controls are not rendered
+    * canmolecule - true when the activity has the Molecules method: without it, the Molecules controls are not rendered
     * showmethodswitch - true when there is a choice of method
     * modelfirst - true when the studio opens in the Model method
+    * moleculefirst - true when the studio opens in the Molecules method
     * tutorial - true in tutorial mode for someone who can work on the piece: the Tutorial button shows
     * goal - the task strip: name, intro (plain text, may be empty), facts (list of {text})
     * hints - the next-step tips, plain text: clay, claydone, clayempty, claymesh, shapespick, shapesact, shapesdone,
@@ -73,8 +77,10 @@
         "methods": "both",
         "cansculpt": true,
         "canmodel": true,
+        "canmolecule": false,
         "showmethodswitch": true,
         "modelfirst": false,
+        "moleculefirst": false,
         "tutorial": false,
         "goal": {"name": "Make a head", "intro": "A head with two ears.", "facts": [{"text": "Saves itself every minute"}]},
         "hints": {"clay": "Drag on the clay.", "claydone": "Nice.", "shapesdone": "Done.", "clayempty": "Empty.", "claymesh": "No clay yet.", "shapespick": "Click a side.",
@@ -144,14 +150,24 @@
             {{#showmethodswitch}}
             <div class="mod_vrmakerspace-methods btn-group d-none" role="group" aria-label="{{#str}} methods, mod_vrmakerspace {{/str}}"
                     data-region="methodswitch">
-                <button type="button" class="btn btn-outline-dark{{^modelfirst}} active{{/modelfirst}}" data-action="method" data-method="sculpt"
-                        aria-pressed="{{^modelfirst}}true{{/modelfirst}}{{#modelfirst}}false{{/modelfirst}}"
+                {{#cansculpt}}
+                <button type="button" class="btn btn-outline-dark{{^modelfirst}}{{^moleculefirst}} active{{/moleculefirst}}{{/modelfirst}}" data-action="method" data-method="sculpt"
+                        aria-pressed="{{^modelfirst}}{{^moleculefirst}}true{{/moleculefirst}}{{#moleculefirst}}false{{/moleculefirst}}{{/modelfirst}}{{#modelfirst}}false{{/modelfirst}}"
                         title="{{#str}} method_sculpt, mod_vrmakerspace {{/str}} (Tab): {{#str}} tip_method_sculpt, mod_vrmakerspace {{/str}}"
                         aria-keyshortcuts="Tab">{{#str}} method_sculpt, mod_vrmakerspace {{/str}}</button>
+                {{/cansculpt}}
+                {{#canmodel}}
                 <button type="button" class="btn btn-outline-dark{{#modelfirst}} active{{/modelfirst}}" data-action="method" data-method="model"
                         aria-pressed="{{#modelfirst}}true{{/modelfirst}}{{^modelfirst}}false{{/modelfirst}}"
                         title="{{#str}} method_model, mod_vrmakerspace {{/str}} (Tab): {{#str}} tip_method_model, mod_vrmakerspace {{/str}}"
                         aria-keyshortcuts="Tab">{{#str}} method_model, mod_vrmakerspace {{/str}}</button>
+                {{/canmodel}}
+                {{#canmolecule}}
+                <button type="button" class="btn btn-outline-dark{{#moleculefirst}} active{{/moleculefirst}}" data-action="method" data-method="molecule"
+                        aria-pressed="{{#moleculefirst}}true{{/moleculefirst}}{{^moleculefirst}}false{{/moleculefirst}}"
+                        title="{{#str}} method_molecule, mod_vrmakerspace {{/str}} (Tab)"
+                        aria-keyshortcuts="Tab">{{#str}} method_molecule, mod_vrmakerspace {{/str}}</button>
+                {{/canmolecule}}
             </div>
             {{/showmethodswitch}}
             <div class="btn-group mod_vrmakerspace-undoredo" role="group">
@@ -180,6 +196,17 @@
                     <li><button type="button" class="dropdown-item" data-action="export" data-format="stl">{{#str}} export_stl, mod_vrmakerspace {{/str}}</button></li>
                     <li><button type="button" class="dropdown-item" data-action="export" data-format="glb">{{#str}} export_glb, mod_vrmakerspace {{/str}}</button></li>
                     <li><button type="button" class="dropdown-item" data-action="export" data-format="3mf">{{#str}} export_3mf, mod_vrmakerspace {{/str}}</button></li>
+                    {{#canmolecule}}
+                    <li><hr class="dropdown-divider"></li>
+                    <li class="px-3 py-1 mod_vrmakerspace-printbase" data-region="exportprintbasebox">
+                        <div class="form-check mb-0">
+                            <input class="form-check-input" type="checkbox" id="{{uniqid}}-printbase" data-region="exportprintbase"
+                                    aria-describedby="{{uniqid}}-printbasehelp">
+                            <label class="form-check-label" for="{{uniqid}}-printbase">{{#str}} exportprintbase, mod_vrmakerspace {{/str}}</label>
+                            <div class="form-text small mt-0" id="{{uniqid}}-printbasehelp">{{#str}} exportprintbase_help, mod_vrmakerspace {{/str}}</div>
+                        </div>
+                    </li>
+                    {{/canmolecule}}
                 </ul>
             </div>
             <button type="button" class="btn btn-outline-secondary" data-action="fullscreen" aria-pressed="false">{{#str}} fullscreen, mod_vrmakerspace {{/str}}</button>
@@ -195,7 +222,7 @@
         {{/readonly}}
         {{^readonly}}
             {{#cansculpt}}
-            <div class="mod_vrmakerspace-panel{{#modelfirst}} d-none{{/modelfirst}} d-flex flex-wrap align-items-center gap-2" data-region="sculptpanel">
+            <div class="mod_vrmakerspace-panel{{#modelfirst}} d-none{{/modelfirst}}{{#moleculefirst}} d-none{{/moleculefirst}} d-flex flex-wrap align-items-center gap-2" data-region="sculptpanel">
                 <div class="btn-group flex-wrap" role="group" aria-label="{{#str}} tools, mod_vrmakerspace {{/str}}">
                     <button type="button" class="btn btn-outline-primary" data-action="tool" data-tool="add"
                             aria-pressed="true" title="{{#str}} tool_add, mod_vrmakerspace {{/str}} (3): {{#str}} tip_tool_add, mod_vrmakerspace {{/str}}">{{#str}} tool_add, mod_vrmakerspace {{/str}}</button>
@@ -360,6 +387,64 @@
             <span class="mod_vrmakerspace-morecue" aria-hidden="true">&rsaquo;</span>
             </div>
             {{/canmodel}}
+            {{#canmolecule}}
+            <div class="mod_vrmakerspace-panel mod_vrmakerspace-molpanel{{^moleculefirst}} d-none{{/moleculefirst}} d-flex flex-wrap align-items-center gap-2"
+                    role="group" aria-label="{{#str}} method_molecule, mod_vrmakerspace {{/str}}" data-region="molpanel">
+                <div class="mod_vrmakerspace-toolgroup">
+                <span class="mod_vrmakerspace-grouplabel small text-muted">{{#str}} moltray, mod_vrmakerspace {{/str}}</span>
+                <div class="btn-group flex-wrap mod_vrmakerspace-moltray" role="group" aria-label="{{#str}} moltray, mod_vrmakerspace {{/str}}" data-region="moltray">
+                    <button type="button" class="btn btn-sm mod_vrmakerspace-molelement" data-action="molelement" data-element="H" aria-pressed="false"
+                            title="{{#str}} molelement_h, mod_vrmakerspace {{/str}}" aria-label="{{#str}} molelement_h, mod_vrmakerspace {{/str}}">H</button>
+                    <button type="button" class="btn btn-sm mod_vrmakerspace-molelement" data-action="molelement" data-element="C" aria-pressed="false"
+                            title="{{#str}} molelement_c, mod_vrmakerspace {{/str}}" aria-label="{{#str}} molelement_c, mod_vrmakerspace {{/str}}">C</button>
+                    <button type="button" class="btn btn-sm mod_vrmakerspace-molelement" data-action="molelement" data-element="N" aria-pressed="false"
+                            title="{{#str}} molelement_n, mod_vrmakerspace {{/str}}" aria-label="{{#str}} molelement_n, mod_vrmakerspace {{/str}}">N</button>
+                    <button type="button" class="btn btn-sm mod_vrmakerspace-molelement" data-action="molelement" data-element="O" aria-pressed="false"
+                            title="{{#str}} molelement_o, mod_vrmakerspace {{/str}}" aria-label="{{#str}} molelement_o, mod_vrmakerspace {{/str}}">O</button>
+                    <button type="button" class="btn btn-sm mod_vrmakerspace-molelement" data-action="molelement" data-element="F" aria-pressed="false"
+                            title="{{#str}} molelement_f, mod_vrmakerspace {{/str}}" aria-label="{{#str}} molelement_f, mod_vrmakerspace {{/str}}">F</button>
+                    <button type="button" class="btn btn-sm mod_vrmakerspace-molelement" data-action="molelement" data-element="Cl" aria-pressed="false"
+                            title="{{#str}} molelement_cl, mod_vrmakerspace {{/str}}" aria-label="{{#str}} molelement_cl, mod_vrmakerspace {{/str}}">Cl</button>
+                    <button type="button" class="btn btn-sm mod_vrmakerspace-molelement" data-action="molelement" data-element="Br" aria-pressed="false"
+                            title="{{#str}} molelement_br, mod_vrmakerspace {{/str}}" aria-label="{{#str}} molelement_br, mod_vrmakerspace {{/str}}">Br</button>
+                    <button type="button" class="btn btn-sm mod_vrmakerspace-molelement" data-action="molelement" data-element="I" aria-pressed="false"
+                            title="{{#str}} molelement_i, mod_vrmakerspace {{/str}}" aria-label="{{#str}} molelement_i, mod_vrmakerspace {{/str}}">I</button>
+                    <button type="button" class="btn btn-sm mod_vrmakerspace-molelement" data-action="molelement" data-element="S" aria-pressed="false"
+                            title="{{#str}} molelement_s, mod_vrmakerspace {{/str}}" aria-label="{{#str}} molelement_s, mod_vrmakerspace {{/str}}">S</button>
+                    <button type="button" class="btn btn-sm mod_vrmakerspace-molelement" data-action="molelement" data-element="P" aria-pressed="false"
+                            title="{{#str}} molelement_p, mod_vrmakerspace {{/str}}" aria-label="{{#str}} molelement_p, mod_vrmakerspace {{/str}}">P</button>
+                </div>
+                </div>
+                <div class="btn-group" role="group">
+                    <button type="button" class="btn btn-sm btn-outline-secondary active" data-action="molorder" data-order="1" aria-pressed="true"
+                            title="{{#str}} molbond_1, mod_vrmakerspace {{/str}} (1)" aria-keyshortcuts="1">{{#str}} molbond_1, mod_vrmakerspace {{/str}}</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-action="molorder" data-order="2" aria-pressed="false"
+                            title="{{#str}} molbond_2, mod_vrmakerspace {{/str}} (2)" aria-keyshortcuts="2">{{#str}} molbond_2, mod_vrmakerspace {{/str}}</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-action="molorder" data-order="3" aria-pressed="false"
+                            title="{{#str}} molbond_3, mod_vrmakerspace {{/str}} (3)" aria-keyshortcuts="3">{{#str}} molbond_3, mod_vrmakerspace {{/str}}</button>
+                </div>
+                <div class="btn-group" role="group">
+                    <button type="button" class="btn btn-sm btn-outline-success" data-action="molfill"
+                            title="{{#str}} molfill, mod_vrmakerspace {{/str}} (H)" aria-keyshortcuts="H">{{#str}} molfill, mod_vrmakerspace {{/str}}</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" data-action="moldelete" disabled
+                            title="{{#str}} moldelete, mod_vrmakerspace {{/str}} (Delete)" aria-keyshortcuts="Delete">{{#str}} moldelete, mod_vrmakerspace {{/str}}</button>
+                </div>
+                <div class="btn-group" role="group">
+                    <button type="button" class="btn btn-sm btn-outline-secondary active" data-action="molstyle" data-style="ball"
+                            aria-pressed="true">{{#str}} molview_ball, mod_vrmakerspace {{/str}}</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-action="molstyle" data-style="space"
+                            aria-pressed="false">{{#str}} molview_space, mod_vrmakerspace {{/str}}</button>
+                </div>
+                <div class="mod_vrmakerspace-molinfo small w-100">
+                    <span class="mod_vrmakerspace-molformula" data-region="molformula">{{#str}} molempty, mod_vrmakerspace {{/str}}</span>
+                    <span class="mod_vrmakerspace-moltask d-none" data-region="moltask">
+                        <strong data-region="moltasktarget"></strong>
+                        <span data-region="moltaskstate"></span>
+                        <span class="text-muted" data-region="moltaskhint"></span>
+                    </span>
+                </div>
+            </div>
+            {{/canmolecule}}
         {{/readonly}}
     </div>
 
@@ -438,7 +523,7 @@
                     </table>
                     {{^readonly}}
                     {{#cansculpt}}
-                    <table class="table-reboot mod_vrmakerspace-helptable{{#modelfirst}} d-none{{/modelfirst}}" data-region="sculpthelp">
+                    <table class="table-reboot mod_vrmakerspace-helptable{{#modelfirst}} d-none{{/modelfirst}}{{#moleculefirst}} d-none{{/moleculefirst}}" data-region="sculpthelp">
                         <caption>{{#str}} help_keys, mod_vrmakerspace {{/str}}</caption>
                         <tr><td><kbd>1</kbd>&hellip;<kbd>0</kbd></td><td>{{#str}} help_choosetool, mod_vrmakerspace {{/str}}</td></tr>
                         <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>{{#str}} help_brushsize, mod_vrmakerspace {{/str}}</td></tr>
@@ -466,6 +551,9 @@
                         <tr><td><kbd>Tab</kbd></td><td>{{#str}} help_switch, mod_vrmakerspace {{/str}}</td></tr>
                     </table>
                     {{/canmodel}}
+                    {{#canmolecule}}
+                    <p class="mod_vrmakerspace-molhelp small mb-0{{^moleculefirst}} d-none{{/moleculefirst}}" data-region="molhelp">{{#str}} molshortcuts, mod_vrmakerspace {{/str}}</p>
+                    {{/canmolecule}}
                     {{/readonly}}
                 </div>
                 {{^readonly}}
@@ -475,6 +563,9 @@
                     {{#canmodel}}
                     <p class="mb-1 mt-2 d-none small" data-region="vrmodelhelp">{{#str}} vrmodelhelp, mod_vrmakerspace {{/str}}</p>
                     {{/canmodel}}
+                    {{#canmolecule}}
+                    <p class="mb-1 mt-2 d-none small" data-region="vrmolhelp">{{#str}} vrmolhelp, mod_vrmakerspace {{/str}}</p>
+                    {{/canmolecule}}
                 {{/readonly}}
             </div>
         </div>

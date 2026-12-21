@@ -64,6 +64,14 @@ $config['waitingtext'] = $guide['waitingtext'];
 // The configuration goes in the page (the template's data-config), not in the js_call_amd() arguments: it holds names and
 // texts that grow with the language and the group, and js_call_amd() warns past 1024 characters.
 $PAGE->requires->js_call_amd('mod_vrmakerspace/studio-lazy', 'init');
+// Molecules: where filter_chemjax is on, its loader draws the formula the studio writes as a ChemJax placeholder (the
+// studio's own text is not filtered, so the filter's setup() does not load it here).
+if (!empty($config['chemjax']) && method_exists('\filter_chemjax\text_filter', 'bondlen')) {
+    $PAGE->requires->js_call_amd('filter_chemjax/loader', 'init', [[
+        'bondlen' => \filter_chemjax\text_filter::bondlen(),
+        'animate' => false,
+    ]]);
+}
 
 echo $OUTPUT->header();
 echo $OUTPUT->render_from_template('mod_vrmakerspace/studio', [

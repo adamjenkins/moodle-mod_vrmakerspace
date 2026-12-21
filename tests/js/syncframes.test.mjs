@@ -235,6 +235,12 @@ const MESH_OPS = Object.freeze([
     {k: 'mflip', s: 11, i: 22},
     {k: 'mmirror', s: 12, i: 23},
     {k: 'mbake', s: 13, i: 24},
+    // Molecules: atoms and bonds in the mesh layer.
+    {k: 'qadd', s: 14, i: 25, p: [0, 0.1, 0], sh: 'C', ids: []},
+    {k: 'qadd', s: 15, i: 26, sh: 'Cl', ids: [4096], n: 1},
+    {k: 'qbond', s: 16, i: 27, ids: [4096, 8192], n: 2},
+    {k: 'qdel', s: 17, i: 28, ids: [4096], e: [4096, 8192]},
+    {k: 'qfill', s: 18, i: 29},
 ]);
 
 /**

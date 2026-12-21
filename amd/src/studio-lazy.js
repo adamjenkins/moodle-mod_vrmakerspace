@@ -20,8 +20,8 @@
  * guided tour (mod_vrmakerspace/tutorial-lazy) and the tutor beside the piece (mod_vrmakerspace/tutor-lazy), with the state
  * of the studio the tour's steps are checked against.
  *
- * The method (Sculpt or Model) is per person: it chooses which tools act, the activity's `methods`
- * setting limits the choice, and both layers of the piece always show.
+ * The method (Sculpt, Model or Molecules) is per person: it chooses which tools act, the activity's `methods`
+ * setting limits the choice, and both layers of the piece and the molecule always show.
  *
  * The WebGL check, the renderer set-up, the resize handling and the THREE.Timer frame loop follow
  * vrroomruntime_builtin/viewer.
@@ -41,6 +41,9 @@ import {createTools} from 'mod_vrmakerspace/tools-lazy';
 import {createModelTools} from 'mod_vrmakerspace/modeltools-lazy';
 import {attach as attachDesktop} from 'mod_vrmakerspace/desktopinput-lazy';
 import {attach as attachModelInput} from 'mod_vrmakerspace/modelinput-lazy';
+import {createMolTools} from 'mod_vrmakerspace/moltools-lazy';
+import {attach as attachMolInput} from 'mod_vrmakerspace/molinput-lazy';
+import {MOLECULE_STRING_KEYS} from 'mod_vrmakerspace/vrpalette-lazy';
 import {createToolbar} from 'mod_vrmakerspace/toolbar-lazy';
 import {createPresence} from 'mod_vrmakerspace/presence-lazy';
 import {createXrStudio} from 'mod_vrmakerspace/xrstudio-lazy';
@@ -70,6 +73,8 @@ const STRING_KEYS = [
     'meshrefused_nonmanifold', 'meshrefused_badselection', 'meshrefused_limit', 'meshrefused_conflict',
     'meshrefused_nosolid', 'undoreset', 'leavesavefailed',
     'modelopenedges', 'modelshortcuts', 'vrmodelhelp', 'vrmodelselecthelp', 'meshlayer',
+    'molempty', 'moltask', 'moltask_done', 'moltask_notyet', 'moltask_parts', 'molfree',
+    ...MOLECULE_STRING_KEYS,
 ];
 
 /** Height of the desktop camera above the piece's centre when the studio opens (m). */
@@ -269,12 +274,16 @@ const reportText = (strings, report) => {
 /**
  * The methods an activity allows.
  *
- * @param {*} setting config.methods: 'both' (or anything unknown), 'sculpt' or 'model'.
+ * @param {*} setting config.methods: 'both' (or anything unknown: sculpt and model), 'sculpt', 'model', 'molecule' or
+ *     'all' (sculpt, model and molecule).
  * @returns {string[]}
  */
 export const allowedMethods = (setting) => {
-    if (setting === 'sculpt' || setting === 'model') {
+    if (setting === 'sculpt' || setting === 'model' || setting === 'molecule') {
         return [setting];
+    }
+    if (setting === 'all') {
+        return ['sculpt', 'model', 'molecule'];
     }
     return ['sculpt', 'model'];
 };
@@ -284,11 +293,14 @@ export const allowedMethods = (setting) => {
  *
  * @param {string[]} methods The methods allowed.
  * @param {*} startmodel config.model.
- * @returns {string} 'sculpt' or 'model'.
+ * @returns {string} 'sculpt', 'model' or 'molecule'.
  */
 export const initialMethod = (methods, startmodel) => {
-    if (!methods.includes('sculpt') || (startmodel === 'meshcube' && methods.includes('model'))) {
+    if (methods.includes('model') && (!methods.includes('sculpt') || startmodel === 'meshcube')) {
         return 'model';
+    }
+    if (!methods.includes('sculpt') && methods.includes('molecule')) {
+        return 'molecule';
     }
     return 'sculpt';
 };
@@ -984,6 +996,9 @@ const run = (root, config, strings, extra) => {
     /** @type {Object|null} the modelling tools, when this person can edit and the activity has the Model method */
     let modeltools = null;
     let modelinput = null;
+    /** @type {Object|null} the molecule tools, when this person can edit and the activity has the Molecules method */
+    let moltools = null;
+    let molinput = null;
     let desktop = null;
     let xr = null;
     let stopped = false;
@@ -1065,7 +1080,12 @@ const run = (root, config, strings, extra) => {
         tools: null,
         handlers: {
             save: () => saveNow(),
-            exportModel: (format) => exportModel(format),
+            exportModel: (format, options) => exportModel(format, options),
+            molStyle: (style) => {
+                if (engine.molview) {
+                    engine.molview.setStyle(style);
+                }
+            },
             vr: () => toggleVr(),
             fullscreen: () => toggleFullscreen(),
             method: (name) => setMethod(name),
@@ -1170,14 +1190,16 @@ const run = (root, config, strings, extra) => {
      * Export the piece, hand the file to the browser and show the validation report.
      *
      * @param {string} format stl, glb or 3mf.
+     * @param {Object} [options] {print: {base: boolean}}: a molecule is cut flat at the bottom for printing.
      * @returns {Promise}
      */
-    const exportModel = (format) => {
+    const exportModel = (format, options) => {
         const kind = EXPORTS[format];
         if (!kind || !started) {
             return Promise.resolve(null);
         }
-        return engine.exportModel(format).then(({bytes, report}) => {
+        const base = !!(options && options.print && options.print.base);
+        return engine.exportModel(format, {print: {base: base}}).then(({bytes, report}) => {
             download(bytes, kind.type, fileName(title, kind.extension));
             if (!tutorBusy()) {
                 counter.exports++;
@@ -1212,12 +1234,22 @@ const run = (root, config, strings, extra) => {
     const applyMethod = () => {
         const inVr = !!(xr && xr.active);
         const modelling = method === 'model' && !readonly;
+        const molecules = method === 'molecule' && !readonly;
         if (desktop) {
-            desktop.setToolsEnabled(!modelling);
+            desktop.setToolsEnabled(!modelling && !molecules);
         }
         if (modelinput) {
             modelinput.setEnabled(modelling && !inVr);
         }
+        if (molinput) {
+            molinput.setEnabled(molecules && !inVr);
+        }
+        if (engine.molview) {
+            engine.molview.setSelected(molecules && moltools ? moltools.selected : null);
+            toolbar.setMolStyle(engine.molview.style);
+        }
+        // The tips and the pictures of Clay and Shapes do not fit Molecules: styles.css hides them.
+        root.classList.toggle('mod_vrmakerspace-method-molecule', method === 'molecule');
         if (engine.poly && !inVr) {
             engine.poly.setShowEditing(modelling);
         }
@@ -1228,7 +1260,7 @@ const run = (root, config, strings, extra) => {
     /**
      * Change method (the switch or the Tab key).
      *
-     * @param {string} name 'sculpt' or 'model'.
+     * @param {string} name 'sculpt', 'model' or 'molecule'.
      */
     const setMethod = (name) => {
         if (!methods.includes(name) || name === method) {
@@ -1539,7 +1571,7 @@ const run = (root, config, strings, extra) => {
         } else if (event.key === 'Tab' && event.target === canvas && !event.shiftKey && !event.ctrlKey && !event.metaKey
                 && !event.altKey && !readonly && tools && methods.length > 1 && !(xr && xr.active)) {
             event.preventDefault();
-            const next = method === 'model' ? 'sculpt' : 'model';
+            const next = methods[(methods.indexOf(method) + 1) % methods.length];
             setMethod(next);
             toolbar.message(strings['method_' + next], MESSAGE_TIME);
         }
@@ -1635,6 +1667,12 @@ const run = (root, config, strings, extra) => {
         const data = detail && detail.openEdges ? detail : engine.polydata();
         toolbar.setOpenEdges(data && data.openEdges ? Math.floor(data.openEdges.length / 2) : 0);
     }));
+    unsubscribers.push(engine.on('molecule', (data) => {
+        if (moltools) {
+            moltools.update(data);
+        }
+        toolbar.showMolecule(data);
+    }));
     unsubscribers.push(engine.on('meshrefused', (detail) => {
         if (detail && detail.reason) {
             messageByKey('meshrefused_' + detail.reason);
@@ -1709,7 +1747,10 @@ const run = (root, config, strings, extra) => {
             }
         } else {
             cameraPose(camera, sculptureRoot, posework, headpose);
-            const pointing = method === 'model' && modelinput ? modelinput : desktop;
+            let pointing = method === 'model' && modelinput ? modelinput : desktop;
+            if (method === 'molecule' && molinput) {
+                pointing = molinput;
+            }
             desktoppose.r = pointing ? pointing.cursorPose() : null;
             pose = desktoppose;
         }
@@ -1737,6 +1778,9 @@ const run = (root, config, strings, extra) => {
             framer.update(desktop.controls);
             if (modelinput) {
                 modelinput.update(dt);
+            }
+            if (molinput) {
+                molinput.update(dt);
             }
         }
         (xr && xr.active ? renderer.xr.getCamera() : camera).getWorldPosition(viewer);
@@ -1820,6 +1864,12 @@ const run = (root, config, strings, extra) => {
             }
             if (modeltools) {
                 modeltools.dispose();
+            }
+            if (molinput) {
+                molinput.detach();
+            }
+            if (moltools) {
+                moltools.dispose();
             }
             if (desktop) {
                 desktop.detach();
@@ -1956,6 +2006,24 @@ const run = (root, config, strings, extra) => {
                     modeltools.setAction('move');
                 }
             }
+            if (methods.includes('molecule')) {
+                moltools = createMolTools({
+                    session: session,
+                    tools: tools,
+                    onRefused: (reason) => messageByKey('meshrefused_' + reason),
+                    onMessage: (key, a) => messageByKey(key, a),
+                    onChange: () => {
+                        if (engine.molview) {
+                            engine.molview.setSelected(method === 'molecule' ? moltools.selected : null);
+                        }
+                        refreshTools();
+                    },
+                    log: (error) => Log.debug(error),
+                });
+                moltools.update(engine.molecule());
+                toolbar.setMolecules(moltools, {target: typeof config.moltarget === 'string' ? config.moltarget : '',
+                    chemjax: !!config.chemjax});
+            }
         }
         desktop = attachDesktop({
             THREE: THREE,
@@ -1979,6 +2047,18 @@ const run = (root, config, strings, extra) => {
                 keyroot: root,
             });
         }
+        if (moltools) {
+            molinput = attachMolInput({
+                THREE: THREE,
+                canvas: canvas,
+                camera: camera,
+                sculptureRoot: sculptureRoot,
+                engine: engine,
+                mol: moltools,
+                keyroot: root,
+                trayroot: root,
+            });
+        }
         xr = createXrStudio({
             THREE: THREE,
             renderer: renderer,
@@ -1987,8 +2067,9 @@ const run = (root, config, strings, extra) => {
             sculptureRoot: sculptureRoot,
             tools: tools,
             model: modeltools,
+            molecule: moltools,
             engine: engine,
-            methods: methods.length > 1 ? 'both' : methods[0],
+            methods: methods,
             method: method,
             onMethod: (name) => setMethod(name),
             readonly: readonly,
@@ -2003,6 +2084,9 @@ const run = (root, config, strings, extra) => {
                 desktop.setEnabled(false);
                 if (modelinput) {
                     modelinput.setEnabled(false);
+                }
+                if (molinput) {
+                    molinput.setEnabled(false);
                 }
                 toolbar.showBakeConfirm(false);
                 toolbar.setVr(true, true);
@@ -2042,9 +2126,9 @@ const run = (root, config, strings, extra) => {
  * Start the studio (js_call_amd from studio.php). The configuration is read from the root's data-config when it is not
  * passed.
  *
- * @param {Object} [config] {cmid, sessionid, mode, readonly, user: {id, name}, model, methods, modelurl, modelformat, snapshoturl,
- *     version, workerurl, trackcontributions, maxusers, autosavems, contributionms, backurl, tutorial (tutorial mode only:
- *     {enabled, steps, done, skipped, laststep, ai, aipolicy})}
+ * @param {Object} [config] {cmid, sessionid, mode, readonly, user: {id, name}, model, methods, moltarget, chemjax, modelurl,
+ *     modelformat, snapshoturl, version, workerurl, trackcontributions, maxusers, autosavems, contributionms, backurl,
+ *     tutorial (tutorial mode only: {enabled, steps, done, skipped, laststep, ai, aipolicy})}
  * @returns {Promise<Object|null>} {stop()} once running, or null.
  */
 export const init = (config) => {

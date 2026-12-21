@@ -51,8 +51,20 @@ class session_manager {
     /** @var string Students can only model the mesh. */
     public const METHODS_MODEL = 'model';
 
+    /** @var string Students can only build molecules (atoms and bonds in the mesh layer's document). */
+    public const METHODS_MOLECULE = 'molecule';
+
+    /** @var string Students can sculpt clay, model the mesh and build molecules. */
+    public const METHODS_ALL = 'all';
+
     /** @var string[] The activity's ways of making; the first is the default. */
-    public const METHODS = [self::METHODS_BOTH, self::METHODS_SCULPT, self::METHODS_MODEL];
+    public const METHODS = [
+        self::METHODS_BOTH,
+        self::METHODS_SCULPT,
+        self::METHODS_MODEL,
+        self::METHODS_MOLECULE,
+        self::METHODS_ALL,
+    ];
 
     /** @var string The starting model the teacher uploads (a file in MODEL_FILEAREA). */
     public const MODEL_UPLOAD = 'upload';
@@ -240,8 +252,39 @@ class session_manager {
     }
 
     /**
+     * Whether the ways of making include sculpting clay.
+     *
+     * @param string $methods one of METHODS
+     * @return bool
+     */
+    public static function has_sculpt(string $methods): bool {
+        return in_array($methods, [self::METHODS_BOTH, self::METHODS_SCULPT, self::METHODS_ALL], true);
+    }
+
+    /**
+     * Whether the ways of making include modelling the polygon mesh.
+     *
+     * @param string $methods one of METHODS
+     * @return bool
+     */
+    public static function has_model(string $methods): bool {
+        return in_array($methods, [self::METHODS_BOTH, self::METHODS_MODEL, self::METHODS_ALL], true);
+    }
+
+    /**
+     * Whether the ways of making include building molecules.
+     *
+     * @param string $methods one of METHODS
+     * @return bool
+     */
+    public static function has_molecules(string $methods): bool {
+        return $methods === self::METHODS_MOLECULE || $methods === self::METHODS_ALL;
+    }
+
+    /**
      * Whether a starting model suits the ways of making: modelling alone starts from the polygon cube or
-     * from nothing, since clay could not be changed; sculpting alone cannot start from the polygon cube.
+     * from nothing, since clay could not be changed; molecules alone start from nothing; sculpting alone
+     * cannot start from the polygon cube.
      *
      * @param string $methods one of METHODS
      * @param string $model the starting model
@@ -253,6 +296,7 @@ class session_manager {
         }
         return match ($methods) {
             self::METHODS_MODEL => $model === self::MODEL_MESHCUBE || $model === self::MODEL_EMPTY,
+            self::METHODS_MOLECULE => $model === self::MODEL_EMPTY,
             self::METHODS_SCULPT => $model !== self::MODEL_MESHCUBE,
             default => true,
         };
@@ -260,7 +304,7 @@ class session_manager {
 
     /**
      * The starting model to use with the ways of making: the given one when it suits them, otherwise
-     * the polygon cube for modelling alone and the default for anything else.
+     * the polygon cube for modelling alone, nothing for molecules alone and the default for anything else.
      *
      * @param string $methods one of METHODS
      * @param string $model the starting model
@@ -270,7 +314,11 @@ class session_manager {
         if (self::start_model_allowed($methods, $model)) {
             return $model;
         }
-        return $methods === self::METHODS_MODEL ? self::MODEL_MESHCUBE : self::START_MODELS[0];
+        return match ($methods) {
+            self::METHODS_MODEL => self::MODEL_MESHCUBE,
+            self::METHODS_MOLECULE => self::MODEL_EMPTY,
+            default => self::START_MODELS[0],
+        };
     }
 
     /**

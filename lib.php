@@ -27,6 +27,7 @@
  */
 
 use mod_vrmakerspace\local\grader;
+use mod_vrmakerspace\local\molecule;
 use mod_vrmakerspace\local\session_manager;
 use mod_vrmakerspace\local\tutorial;
 
@@ -64,6 +65,10 @@ function vrmakerspace_clean_instance_data(stdClass $data): stdClass {
         $data->methods,
         session_manager::clean_start_model((string)($data->startmodel ?? ''))
     );
+    // Molecules: the formula to build, in Hill order; '' for free building, for a formula that is not one, and for
+    // activities without molecules.
+    $data->moltarget = session_manager::has_molecules($data->methods)
+        ? molecule::clean_target((string)($data->moltarget ?? '')) : '';
     // Tutorial mode: a guided tour for each student, so the work is always individual.
     $data->tutorial = empty($data->tutorial) ? 0 : 1;
     $data->tutorai = $data->tutorial && !empty($data->tutorai) ? 1 : 0;

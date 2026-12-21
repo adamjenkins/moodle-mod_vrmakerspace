@@ -28,8 +28,9 @@
  * Keyboard shortcuts (the 'shortcuts' string) work while the focus is anywhere in the studio except
  * in a text field, so typing elsewhere on the page is never taken over.
  *
- * In the Model method (setToolsEnabled(false), mod_vrmakerspace/modelinput-lazy takes over the tools) this
- * module keeps the view controls and Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, which cover both methods.
+ * In the Model and Molecules methods (setToolsEnabled(false), mod_vrmakerspace/modelinput-lazy or
+ * mod_vrmakerspace/molinput-lazy takes over the tools) this module keeps the view controls and Ctrl+Z,
+ * Ctrl+Y and Ctrl+Shift+Z, which cover every method.
  *
  * @module     mod_vrmakerspace/desktopinput-lazy
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
@@ -91,6 +92,24 @@ export const isTyping = (target) => {
     return tag === 'input' && TEXT_INPUTS.includes(String(target.type || 'text').toLowerCase());
 };
 
+/**
+ * Put a client position into normalised device coordinates of the canvas (shared with the other inputs).
+ *
+ * @param {HTMLElement} canvas The canvas.
+ * @param {number} x Client x.
+ * @param {number} y Client y.
+ * @param {Object} ndc THREE.Vector2 to write.
+ * @returns {boolean} Whether the canvas has a size.
+ */
+export const clientToNdc = (canvas, x, y, ndc) => {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) {
+        return false;
+    }
+    ndc.set(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
+    return true;
+};
+
 /** Which way a tool's stroke would run away, along the view: nearer (-1) or further (1). */
 const STROKE_DEPTH_WAYS = {add: -1, inflate: -1, carve: 1};
 
@@ -145,14 +164,7 @@ export const attach = (options) => {
      * @param {number} y Client y.
      * @returns {boolean} Whether the canvas has a size.
      */
-    const toNdc = (x, y) => {
-        const rect = canvas.getBoundingClientRect();
-        if (rect.width <= 0 || rect.height <= 0) {
-            return false;
-        }
-        ndc.set(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
-        return true;
-    };
+    const toNdc = (x, y) => clientToNdc(canvas, x, y, ndc);
 
     /**
      * Raycast the sculpture at a client position.
