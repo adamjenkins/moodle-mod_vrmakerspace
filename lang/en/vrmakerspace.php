@@ -459,6 +459,7 @@ $string['speechorder_heading_desc'] = 'In tutorial mode, students can talk to th
 $string['startmodel'] = 'Starting model';
 $string['startmodel_cube'] = 'Clay cube';
 $string['startmodel_empty'] = 'Nothing (build it with the shape tools)';
+$string['startmodel_emptymolecules'] = 'Nothing (start with an atom from the tray or a shape)';
 $string['startmodel_help'] = 'What every new piece starts from: a clay lump, a clay sphere, a clay cube, a polygon cube to model, nothing (students build it from shapes or atoms), or a model you upload, which is turned into clay. Modelling only offers the polygon cube and nothing; molecules only offers nothing; sculpting only offers everything but the polygon cube.';
 $string['startmodel_lump'] = 'Clay lump';
 $string['startmodel_meshcube'] = 'A polygon cube';

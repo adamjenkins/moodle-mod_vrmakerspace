@@ -283,6 +283,26 @@ class view_helper {
     }
 
     /**
+     * The activity page's "Starting model" line. With molecules only there is none: a molecule always starts from nothing,
+     * and the "Molecule to build" line says what to make. With molecules among other ways, an empty start says that a piece
+     * starts from an atom or a shape, not only "with the shape tools".
+     *
+     * @param \stdClass $vrmakerspace the activity row (methods, startmodel)
+     * @return string the text, or '' for no line
+     */
+    public static function start_model_text(\stdClass $vrmakerspace): string {
+        $methods = session_manager::methods($vrmakerspace);
+        if ($methods === session_manager::METHODS_MOLECULE) {
+            return '';
+        }
+        $start = session_manager::clean_start_model($vrmakerspace->startmodel);
+        if ($start === 'empty' && session_manager::has_molecules($methods)) {
+            return get_string('startmodel_emptymolecules', 'vrmakerspace');
+        }
+        return get_string('startmodel_' . $start, 'vrmakerspace');
+    }
+
+    /**
      * The text of a status.
      *
      * @param \stdClass $session the session row

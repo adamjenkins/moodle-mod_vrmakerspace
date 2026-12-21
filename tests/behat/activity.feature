@@ -96,6 +96,19 @@ Feature: Create a VR Makerspace activity and see the pieces
     And I set the field "Ways of making" to "Sculpting, modelling and molecules"
     And I should see "Molecule to build"
 
+  Scenario: A molecules activity names the molecule to build, not a starting model
+    Given the following "activities" exist:
+      | activity     | name        | course | idnumber | methods  | moltarget | startmodel |
+      | vrmakerspace | Build water | MAKE   | mol1     | molecule | H2O       | empty      |
+      | vrmakerspace | Build more  | MAKE   | mol2     | all      | H2O       | empty      |
+    When I am on the "Build water" "vrmakerspace activity" page logged in as "student1"
+    Then I should see "Molecule to build"
+    And I should see "H2O"
+    And I should not see "Starting model"
+    And I should not see "Nothing (build it with the shape tools)"
+    And I am on the "Build more" "vrmakerspace activity" page
+    And I should see "Nothing (start with an atom from the tray or a shape)"
+
   @javascript @_file_upload
   Scenario: A teacher starts the pieces from an uploaded model
     Given I log in as "teacher1"

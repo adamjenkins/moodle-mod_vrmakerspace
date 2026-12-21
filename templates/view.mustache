@@ -28,7 +28,7 @@
 
     Context variables required for this template:
     * methods - the ways of making
-    * startmodel - name of the starting model
+    * startmodel - name of the starting model, or '' for no line (molecules only)
     * workmode - individual or group work
     * hasconnection, connection - group work: how the members work together
     * hasmoltarget, moltarget - molecules: the formula students are asked to build (plain text)
@@ -102,8 +102,10 @@
             <dt class="col-sm-3">{{#str}} moltarget, mod_vrmakerspace {{/str}}</dt>
             <dd class="col-sm-9">{{moltarget}}</dd>
         {{/hasmoltarget}}
-        <dt class="col-sm-3">{{#str}} startmodel, mod_vrmakerspace {{/str}}</dt>
-        <dd class="col-sm-9">{{startmodel}}</dd>
+        {{#startmodel}}
+            <dt class="col-sm-3">{{#str}} startmodel, mod_vrmakerspace {{/str}}</dt>
+            <dd class="col-sm-9">{{startmodel}}</dd>
+        {{/startmodel}}
         <dt class="col-sm-3">{{#str}} workmode, mod_vrmakerspace {{/str}}</dt>
         <dd class="col-sm-9">{{workmode}}</dd>
         {{#hasconnection}}
