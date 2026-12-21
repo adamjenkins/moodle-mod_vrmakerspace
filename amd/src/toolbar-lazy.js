@@ -39,6 +39,7 @@ import {notifyFilterContentUpdated} from 'core_filters/events';
 import {segmentsLabelKey} from 'mod_vrmakerspace/guide-lazy';
 import {formulaLabel, formulaParts, targetStatus} from 'mod_vrmakerspace/moltools-lazy';
 import {cssColour, darkElement} from 'mod_vrmakerspace/molinput-lazy';
+import {liftMenu as liftMenuInto} from 'mod_vrmakerspace/menuhost-lazy';
 
 /** The methods there are. */
 const METHODS = ['sculpt', 'model', 'molecule'];
@@ -211,7 +212,8 @@ export const createToolbar = (root, options) => {
     const printbase = region(root, 'exportprintbase');
     // The export menu goes to the page's body while it is open: on the docked tool bar, backdrop-filter makes the bar the
     // containing block of the menu's fixed position, so the menu landed off by the bar's corner, and the bar's overflow
-    // cut it off out of sight.
+    // cut it off out of sight. When the studio fills the screen it goes into the studio instead
+    // (mod_vrmakerspace/menuhost-lazy).
     const exporttoggle = region(root, 'exportmenu');
     const exportmenu = exporttoggle ? exporttoggle.nextElementSibling : null;
     const exporthome = exportmenu ? exportmenu.parentNode : null;
@@ -411,7 +413,7 @@ export const createToolbar = (root, options) => {
 
     /** Lift the export menu out of the tool bar as it opens (before Bootstrap places it). */
     const liftMenu = () => {
-        document.body.appendChild(exportmenu);
+        liftMenuInto(exportmenu, root, document);
     };
 
     /** Put the export menu back in the tool bar once it has closed. */
