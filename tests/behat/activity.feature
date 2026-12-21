@@ -80,7 +80,7 @@ Feature: Create a VR Makerspace activity and see the pieces
     Then I should see "Molecules only"
     And I should see "Molecule to build"
     And I should see "C2H6O"
-    And I should see "Nothing (build it with the shape tools)"
+    And I should not see "Starting model"
 
   @javascript
   Scenario: The molecule to build is offered only with molecules
