@@ -28,7 +28,8 @@ import assert from 'node:assert/strict';
 import {MESH_EDIT_KINDS, MESH_KINDS, MESH_REASONS, applyMeshOp, cleanMeshOp} from '../../js/engine/polyops.js';
 import {MeshHistory, PolyDoc, edgeKey, elementId, exportMesh, mergeMeshes, parseDoc, serializeDoc}
     from '../../js/engine/polymesh.js';
-import {ELEMENT_DATA, MAX_ATOMS, MOL_SCALE, layoutMolecule, moleculeData, moleculeSolid} from '../../js/engine/molecule.js';
+import {ELEMENT_DATA, MAX_ATOMS, MOL_SCALE, PRINT_TRIANGLES, layoutMolecule, moleculeData, moleculeSolid}
+    from '../../js/engine/molecule.js';
 import {check} from '../../js/engine/validate.js';
 
 /** The author of the ops in these tests. */
@@ -441,7 +442,8 @@ test('the export holds the molecule as one watertight solid, and the flat base c
         }
         return hi - lo;
     };
-    const voxel = Math.max(0.0005, Math.max(span(solid, 0), span(solid, 1), span(solid, 2)) / 240) * 1.1;
+    assert.ok(solid.voxel > 0 && solid.voxel >= Math.max(span(solid, 0), span(solid, 1), span(solid, 2)) / 240);
+    const voxel = solid.voxel * 1.1;
     assert.ok(minY(solid) < cut - voxel, 'without the base the bottom is round and lower');
     const based = moleculeSolid(doc, layout, {base: true});
     assert.equal(check(based).watertight, true);
@@ -453,4 +455,51 @@ test('the export holds the molecule as one watertight solid, and the flat base c
         }
     }
     assert.ok(onPlane >= 8, 'a flat face, not a point');
+});
+
+/**
+ * How many edges of a triangle list are not shared by exactly two triangles (an open or non-manifold edge).
+ *
+ * @param {Uint32Array} indices Triangles, three vertex indices each.
+ * @returns {number} The count.
+ */
+const badEdges = (indices) => {
+    const uses = new Map();
+    for (let t = 0; t < indices.length; t += 3) {
+        for (let e = 0; e < 3; e++) {
+            const a = indices[t + e];
+            const b = indices[t + (e + 1) % 3];
+            const key = a < b ? a + ',' + b : b + ',' + a;
+            uses.set(key, (uses.get(key) || 0) + 1);
+        }
+    }
+    let bad = 0;
+    uses.forEach((n) => {
+        bad += n === 2 ? 0 : 1;
+    });
+    return bad;
+};
+
+test('the print solid keeps to its triangle budget, and every edge is shared by exactly two triangles', () => {
+    // Ethanol was 504,208 triangles (25 MB of STL) when the voxel was the extent over 240 alone.
+    const ethanol = ethanolBench().doc;
+    // Benzene: a ring of six carbons with alternating double bonds, then hydrogens.
+    const ring = new Bench();
+    ring.ok({k: 'qadd', sh: 'C', ids: [], p: [0, 0, 0]});
+    [2, 1, 2, 1, 2].forEach((n) => ring.ok({k: 'qadd', sh: 'C', ids: [ring.id(ring.i)], n}));
+    ring.ok({k: 'qbond', ids: [ring.id(ring.i), ring.id(1)], n: 1});
+    ring.ok({k: 'qfill'});
+    const water = new Bench();
+    water.ok({k: 'qadd', sh: 'O', ids: [], p: [0, 0, 0]});
+    water.ok({k: 'qfill'});
+    [['ethanol', ethanol], ['benzene', ring.doc], ['water', water.doc]].forEach(([name, doc]) => {
+        [false, true].forEach((base) => {
+            const solid = moleculeSolid(doc, null, {base});
+            const triangles = solid.indices.length / 3;
+            assert.ok(triangles <= PRINT_TRIANGLES * 1.4, `${name} base ${base}: ${triangles} triangles`);
+            assert.ok(triangles >= PRINT_TRIANGLES * 0.4, `${name} base ${base}: ${triangles} triangles, too coarse`);
+            assert.equal(badEdges(solid.indices), 0, `${name} base ${base}: every edge in exactly two triangles`);
+            assert.equal(check(solid).watertight, true, name);
+        });
+    });
 });

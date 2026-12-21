@@ -137,6 +137,19 @@ const MIN_VOXEL = 0.0005;
 /** The print grid has a voxel of at least its extent divided by this. */
 const GRID_SPAN = 240;
 
+/**
+ * About how many triangles a print solid should have. Marching tetrahedra makes about PRINT_TRIANGLES_PER_AREA
+ * triangles per voxel² of surface, so the voxel is chosen from the parts' surface to come near this: ethanol at the
+ * finest grid was 504,000 triangles (25 MB of STL), far more than a printer can show at 0.04 m per ångström.
+ */
+export const PRINT_TRIANGLES = 50000;
+
+/** Triangles marching tetrahedra makes per voxel² of surface (measured on ethanol, water and benzene). */
+const PRINT_TRIANGLES_PER_AREA = 6.7;
+
+/** The voxel is never coarser than the thinnest stick's diameter divided by this, so a stick stays round. */
+const PRINT_STICK_VOXELS = 4;
+
 /** Most grid points per edge of the print grid. */
 const MAX_GRID = 256;
 
@@ -1090,8 +1103,8 @@ function fillCapsule(grid, a, b, r) {
  * @param {{atoms: Map<number, Array>, bonds: Map<string, number[]>}} doc The document.
  * @param {?Map<number, number[]>} layout Its layout (layoutMolecule), or null to compute it.
  * @param {{base: (boolean|undefined)}} [opts] Options.
- * @returns {{positions: Float32Array, normals: Float32Array, indices: Uint32Array}} Piece-local metres; empty
- *     arrays with no atoms.
+ * @returns {{positions: Float32Array, normals: Float32Array, indices: Uint32Array, voxel: (number|undefined)}}
+ *     Piece-local metres, and the grid's voxel (about PRINT_TRIANGLES triangles); empty arrays with no atoms.
  */
 export function moleculeSolid(doc, layout, opts = {}) {
     const empty = {positions: new Float32Array(0), normals: new Float32Array(0), indices: new Uint32Array(0)};
@@ -1142,7 +1155,16 @@ export function moleculeSolid(doc, layout, opts = {}) {
         lo[1] = Math.max(lo[1], cut);
     }
     const extent = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
-    const voxel = Math.max(MIN_VOXEL, extent / GRID_SPAN);
+    // The parts' surface, overlaps counted twice: the triangle budget's voxel.
+    let area = 0;
+    balls.forEach((ball) => {
+        area += 4 * Math.PI * ball.r * ball.r;
+    });
+    sticks.forEach((stick) => {
+        area += 2 * Math.PI * stick.r * Math.hypot(stick.b[0] - stick.a[0], stick.b[1] - stick.a[1], stick.b[2] - stick.a[2]);
+    });
+    const budget = Math.sqrt(PRINT_TRIANGLES_PER_AREA * area / PRINT_TRIANGLES);
+    const voxel = Math.max(MIN_VOXEL, extent / GRID_SPAN, Math.min(budget, 2 * thin / PRINT_STICK_VOXELS));
     const dims = [0, 1, 2].map((k) => Math.min(MAX_GRID, Math.ceil((hi[k] - lo[k]) / voxel) + 2 * GRID_MARGIN + 1));
     const centre = [0, 1, 2].map((k) => (lo[k] + hi[k]) / 2);
     const [nx, ny, nz] = dims;
@@ -1175,5 +1197,5 @@ export function moleculeSolid(doc, layout, opts = {}) {
         positions[v + 1] += centre[1];
         positions[v + 2] += centre[2];
     }
-    return {positions, normals: mesh.normals, indices: mesh.indices};
+    return {positions, normals: mesh.normals, indices: mesh.indices, voxel};
 }
