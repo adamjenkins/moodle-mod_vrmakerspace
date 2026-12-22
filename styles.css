@@ -382,7 +382,11 @@
 }
 
 .mod_vrmakerspace-studio.mod_vrmakerspace-method-model .mod_vrmakerspace-showme-sculpt,
-.mod_vrmakerspace-studio.mod_vrmakerspace-method-sculpt .mod_vrmakerspace-showme-model {
+.mod_vrmakerspace-studio.mod_vrmakerspace-method-sculpt .mod_vrmakerspace-showme-model,
+.mod_vrmakerspace-studio.mod_vrmakerspace-method-model .mod_vrmakerspace-showme-molecule,
+.mod_vrmakerspace-studio.mod_vrmakerspace-method-sculpt .mod_vrmakerspace-showme-molecule,
+.mod_vrmakerspace-studio.mod_vrmakerspace-method-molecule .mod_vrmakerspace-showme-sculpt,
+.mod_vrmakerspace-studio.mod_vrmakerspace-method-molecule .mod_vrmakerspace-showme-model {
     display: none;
 }
 
@@ -1714,11 +1718,10 @@
     font-size: 0.75em;
 }
 
-/* The tips, pictures and first-build pictures of Clay and Shapes say nothing about Molecules. */
+/* The tips and pictures of Clay and Shapes say nothing about Molecules (Show me how has its own Molecules steps). */
 .mod_vrmakerspace-studio.mod_vrmakerspace-method-molecule .mod_vrmakerspace-hint,
 .mod_vrmakerspace-studio.mod_vrmakerspace-method-molecule .mod_vrmakerspace-legend-sculpt,
-.mod_vrmakerspace-studio.mod_vrmakerspace-method-molecule .mod_vrmakerspace-legend-model,
-.mod_vrmakerspace-studio.mod_vrmakerspace-method-molecule .mod_vrmakerspace-showme {
+.mod_vrmakerspace-studio.mod_vrmakerspace-method-molecule .mod_vrmakerspace-legend-model {
     display: none !important;
 }
 
