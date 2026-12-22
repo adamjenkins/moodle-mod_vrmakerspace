@@ -493,6 +493,8 @@ export const createGuide = (root, options) => {
             case 'moretools':
                 setAll(root.classList.contains('mod_vrmakerspace-basic'));
                 writeCookie(TOOLS_COOKIE, root.classList.contains('mod_vrmakerspace-basic') ? 'basic' : 'all');
+                // The help would cover the buttons More brings (Full screen among them) where the view is low.
+                setHelp(false);
                 break;
             case 'help':
                 setHelp(!!helppanel && helppanel.classList.contains('d-none'));

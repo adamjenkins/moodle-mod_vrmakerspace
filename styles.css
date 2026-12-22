@@ -681,7 +681,8 @@
 /* The keyboard help is of no use without a keyboard and a mouse. */
 @media (hover: none) and (pointer: coarse) {
     .mod_vrmakerspace-studio [data-region="sculpthelp"],
-    .mod_vrmakerspace-studio [data-region="modelhelp"] {
+    .mod_vrmakerspace-studio [data-region="modelhelp"],
+    .mod_vrmakerspace-studio .mod_vrmakerspace-helppanel .mod_vrmakerspace-molrows .mod_vrmakerspace-molkeys {
         display: none;
     }
 }
@@ -1192,8 +1193,45 @@
     grid-column: span 2;
 }
 
-/* The molecule help is running text: the whole width, not one narrow column. */
+/* Molecules: one list, first in the help: a strip of what to click and what comes of it, its name and its key. */
 .mod_vrmakerspace-studio .mod_vrmakerspace-helpgrid > [data-region="molhelp"] {
+    grid-column: 1 / -1;
+}
+
+.mod_vrmakerspace-studio .mod_vrmakerspace-helppanel .mod_vrmakerspace-molhead {
+    margin: 0 0 0.25rem;
+    color: rgba(244, 246, 248, 0.72);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.5;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.mod_vrmakerspace-studio .mod_vrmakerspace-molrows {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
+    gap: 0.125rem 1.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.mod_vrmakerspace-studio .mod_vrmakerspace-molrows > li {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 2rem;
+}
+
+.mod_vrmakerspace-studio .mod_vrmakerspace-molrows .mod_vrmakerspace-gesture,
+.mod_vrmakerspace-studio .mod_vrmakerspace-molrows span.mod_vrmakerspace-molkeys {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+/* In a headset, or with one connected: the controller's buttons, the whole width. */
+.mod_vrmakerspace-studio .mod_vrmakerspace-helpgrid > .mod_vrmakerspace-vrkeys {
     grid-column: 1 / -1;
 }
 
@@ -1439,6 +1477,11 @@
     display: block;
 }
 
+/* A controller's button has a name, and a picture beside it in Molecules: more room than a key cap. */
+.mod_vrmakerspace-studio .mod_vrmakerspace-helppanel table.mod_vrmakerspace-vrkeys[data-region] td:first-child {
+    flex-basis: 11.25rem;
+}
+
 @media (max-width: 575.98px) {
     .mod_vrmakerspace-studio .mod_vrmakerspace-brushpop {
         top: auto;
@@ -1463,6 +1506,10 @@
 
     .mod_vrmakerspace-studio .mod_vrmakerspace-helppanel table.mod_vrmakerspace-helptable[data-region] tbody {
         column-count: 1;
+    }
+
+    .mod_vrmakerspace-studio .mod_vrmakerspace-molrows {
+        grid-template-columns: 1fr;
     }
 }
 

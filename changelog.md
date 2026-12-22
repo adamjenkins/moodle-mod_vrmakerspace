@@ -26,6 +26,10 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Changed
 
+- The help panel ("?"): Molecules' paragraph of keys is now a list of strips (what to click, what comes of it) with a
+  few words and the key, first in the panel; rows of key caps replace the three "In VR" paragraphs; the string
+  `molshortcuts` is gone. The keys 1, 2 and 3 are named on the bond buttons only. Every picture has its words for
+  screen readers. More closes the help, which covered the buttons More brings.
 - Tutorial steps and `tutorial::model_first()` read the ways of making through `has_sculpt()`/`has_model()`, so
   *Sculpting, modelling and molecules* gets both chapters and molecules only gets neither.
 
