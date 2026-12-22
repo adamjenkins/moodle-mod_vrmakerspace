@@ -98,6 +98,22 @@ const MAX_COVERED = 0.6;
 /** The backdrop in the headset. */
 const XR_BACKGROUND = new THREE.Color(0xdde3ea);
 
+/**
+ * Molecules: a mid blue-grey studio instead of the near-white one, so the white hydrogens and the dark carbons both
+ * stand out (owner, 2026-12-22). #8592a3 has WCAG contrast 3.16:1 with white (H) and 3.28:1 with #404040 (C); a band of
+ * relative luminance 0.254-0.300 is the only one where both reach 3:1. The coloured elements differ from it in hue.
+ */
+const MOL_BACKDROP = ['#8a96a8', '#8592a3', '#808d9e'];
+
+/** The molecules floor: drawn darker than the backdrop, as the studio lights brighten it. */
+const MOL_FLOOR = '#74808f';
+
+/** The molecules turntable top. */
+const MOL_TABLE = 0x7a8798;
+
+/** The backdrop in the headset while building molecules. */
+const XR_MOL_BACKGROUND = new THREE.Color(0x8592a3);
+
 /** Where the camera starts when the studio opens, times its resting distance. */
 const SETTLE_FROM = 1.5;
 
@@ -450,6 +466,14 @@ const buildView = (canvas) => {
         ctx.fillRect(0, 0, w, h);
     });
     scene.background = backdrop;
+    const molbackdrop = drawnTexture(4, 256, (ctx, w, h) => {
+        const gradient = ctx.createLinearGradient(0, 0, 0, h);
+        gradient.addColorStop(0, MOL_BACKDROP[0]);
+        gradient.addColorStop(0.55, MOL_BACKDROP[1]);
+        gradient.addColorStop(1, MOL_BACKDROP[2]);
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, w, h);
+    });
     const environment = studioEnvironment(renderer);
     scene.environment = environment.texture;
     scene.environmentIntensity = 0.55;
@@ -473,8 +497,8 @@ const buildView = (canvas) => {
     scene.add(filllight);
 
     // The floor: a faint grid that fades out with distance, for a sense of depth.
-    const floortexture = drawnTexture(512, 512, (ctx, w) => {
-        ctx.fillStyle = '#c3cbd5';
+    const floorOf = (base, rgb) => drawnTexture(512, 512, (ctx, w) => {
+        ctx.fillStyle = base;
         ctx.fillRect(0, 0, w, w);
         ctx.strokeStyle = 'rgba(70, 80, 95, 0.22)';
         ctx.lineWidth = 1;
@@ -487,11 +511,13 @@ const buildView = (canvas) => {
             ctx.stroke();
         }
         const fade = ctx.createRadialGradient(w / 2, w / 2, w * 0.1, w / 2, w / 2, w / 2);
-        fade.addColorStop(0, 'rgba(195, 203, 213, 0)');
-        fade.addColorStop(1, 'rgba(195, 203, 213, 1)');
+        fade.addColorStop(0, 'rgba(' + rgb + ', 0)');
+        fade.addColorStop(1, 'rgba(' + rgb + ', 1)');
         ctx.fillStyle = fade;
         ctx.fillRect(0, 0, w, w);
     });
+    const floortexture = floorOf('#c3cbd5', '195, 203, 213');
+    const molfloortexture = floorOf(MOL_FLOOR, '116, 128, 143');
     const floormaterial = new THREE.MeshStandardMaterial({map: floortexture, roughness: 1, metalness: 0});
     const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 64), floormaterial);
     floor.rotation.x = -Math.PI / 2;
@@ -533,13 +559,27 @@ const buildView = (canvas) => {
     const material = new THREE.MeshStandardMaterial({color: 0xb07049, roughness: 0.55, metalness: 0, envMapIntensity: 0.6});
 
     return {
-        renderer, scene, camera, sculptureRoot, material, backdrop,
+        renderer, scene, camera, sculptureRoot, material, backdrop, molbackdrop,
+
+        /**
+         * Dress the studio for molecules (a mid blue-grey floor and turntable) or for clay and shapes.
+         *
+         * @param {boolean} on Whether molecules are being built.
+         */
+        setMoleculeLook: (on) => {
+            const map = on ? molfloortexture : floortexture;
+            if (floormaterial.map !== map) {
+                floormaterial.map = map;
+                floormaterial.needsUpdate = true;
+            }
+            tablematerial.color.setHex(on ? MOL_TABLE : 0xeef1f4);
+        },
 
         /** Free the GPU resources of the view. */
         dispose: () => {
             [floor, column, table].forEach((mesh) => mesh.geometry.dispose());
             [floormaterial, columnmaterial, tablematerial, shadowmaterial, material].forEach((each) => each.dispose());
-            [floortexture, shadowtexture, backdrop].forEach((texture) => texture.dispose());
+            [floortexture, molfloortexture, shadowtexture, backdrop, molbackdrop].forEach((texture) => texture.dispose());
             shadowgeometry.dispose();
             environment.dispose();
             renderer.dispose();
@@ -1229,6 +1269,19 @@ const run = (root, config, strings, extra) => {
     };
 
     /**
+     * The backdrop for the current method: plain in the headset, where a picture would be pasted on each eye.
+     *
+     * @param {boolean} inVr Whether the headset shows the studio.
+     * @returns {Object} THREE.Texture or THREE.Color.
+     */
+    const backdropNow = (inVr) => {
+        if (inVr) {
+            return method === 'molecule' ? XR_MOL_BACKGROUND : XR_BACKGROUND;
+        }
+        return method === 'molecule' ? view.molbackdrop : view.backdrop;
+    };
+
+    /**
      * Put the current method into effect: which tools listen, and whether the mesh shows its edit marks.
      */
     const applyMethod = () => {
@@ -1250,6 +1303,8 @@ const run = (root, config, strings, extra) => {
         }
         // The tips and the pictures of Clay and Shapes do not fit Molecules: styles.css hides them.
         root.classList.toggle('mod_vrmakerspace-method-molecule', method === 'molecule');
+        view.setMoleculeLook(method === 'molecule');
+        scene.background = backdropNow(inVr);
         if (engine.poly && !inVr) {
             engine.poly.setShowEditing(modelling);
         }
@@ -1672,6 +1727,9 @@ const run = (root, config, strings, extra) => {
             moltools.update(data);
         }
         toolbar.showMolecule(data);
+        // The molecule is laid out again at every step: the stand follows at once, not on its next tick, so no atom is
+        // ever seen through the disc for a moment (owner, 2026-12-22).
+        stand.update(framer.bounds());
     }));
     unsubscribers.push(engine.on('meshrefused', (detail) => {
         if (detail && detail.reason) {
@@ -2080,7 +2138,7 @@ const run = (root, config, strings, extra) => {
                 // The page is not measured while the headset shows the studio (mod_vrmakerspace/bottombar-lazy).
                 root.dataset.vrmakerspaceXr = '1';
                 // In the headset the backdrop would be pasted on each eye: a plain colour instead.
-                scene.background = XR_BACKGROUND;
+                scene.background = backdropNow(true);
                 desktop.setEnabled(false);
                 if (modelinput) {
                     modelinput.setEnabled(false);
@@ -2093,7 +2151,7 @@ const run = (root, config, strings, extra) => {
             },
             onEnd: () => {
                 delete root.dataset.vrmakerspaceXr;
-                scene.background = view.backdrop;
+                scene.background = backdropNow(false);
                 desktop.setEnabled(true);
                 applyMethod();
                 toolbar.setVr(true, false);
