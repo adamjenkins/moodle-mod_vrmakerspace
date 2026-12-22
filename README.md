@@ -201,8 +201,13 @@ counting at once.
 Desktop: 1, 2 and 3 choose vertices, edges or faces; click selects, Shift+click adds, Alt+click selects an
 edge loop; A selects all, Alt+A none, L everything connected; G, R and S move, rotate and scale (X, Y or Z
 locks the axis; click or Enter confirms, Esc or a right click cancels); E extrudes, I insets, Ctrl+B
-bevels, Ctrl+R cuts a loop, M merges, X or Delete deletes, F fills; Tab switches between Sculpt and Model
-when both are allowed; Ctrl+Z still undoes. The right button turns and the wheel zooms, as in Sculpt.
+bevels, Ctrl+R cuts a loop, M merges, X or Delete deletes, F fills; Ctrl+Z still
+undoes. The right button turns and the wheel zooms, as in Sculpt.
+
+Molecules, with the keyboard alone: Tab to the 3D view; the arrows go from atom to atom (Page Up and Page Down in
+order), C N O F S P I, B (bromine) and L (chlorine) add an atom, H adds hydrogens, 1 2 3 set the bond, Space on two
+atoms joins them, Esc and a letter start a new piece, Delete removes, Shift+arrows turn the view and ? opens the help.
+Each step is said to screen readers.
 
 VR: the palette has a method switch and a Model page. A small sphere at the controller's tip marks your
 reach. With Select, the right trigger picks what is within 2.5 cm, or what the controller points at beyond

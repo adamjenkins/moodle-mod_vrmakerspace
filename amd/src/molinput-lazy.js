@@ -23,8 +23,8 @@
  * - A click on a bond makes it the next order up; a click on an atom (with nothing armed) picks it, a click on an atom of
  *   another piece then joins the two, a tray element bonds a new atom to the picked one, and Delete removes
  *   it with its bonds.
- * - Keys: H adds hydrogens, 1 2 3 choose the bond of the next atom, Delete or Backspace removes the picked atom, Esc
- *   disarms, then lets go of the pick.
+ * - Keys anywhere in the studio: H adds hydrogens, 1 2 3 choose the bond of the next atom, Delete or Backspace removes the
+ *   picked atom, Esc disarms, then lets go of the pick. On the 3D view the keyboard does everything: molkeys.
  * - A drag anywhere on the 3D view turns it, as desktopinput's OrbitControls do: the pointer listeners here only
  *   watch, so a press that moves is the view's and one that does not is a click.
  *
@@ -40,6 +40,7 @@
 
 import {clientToNdc, isTyping} from 'mod_vrmakerspace/desktopinput-lazy';
 import {ELEMENT_DATA, ELEMENTS} from 'mod_vrmakerspace/moltools-lazy';
+import {createMolKeys, freeSpot} from 'mod_vrmakerspace/molkeys-lazy';
 
 /** How far a mouse may move (px) and it is still a click. */
 const CLICK_SLOP = 5;
@@ -78,8 +79,10 @@ export const darkElement = (el) => {
  * Attach molecule input to the studio.
  *
  * @param {Object} options {THREE, canvas, camera, sculptureRoot, engine, mol (mod_vrmakerspace/moltools-lazy), keyroot,
- *     trayroot: the element holding the tray buttons (data-action="molelement" data-element)}
- * @returns {Object} {update(), setEnabled(on), cursorPose(), detach()}
+ *     trayroot: the element holding the tray buttons (data-action="molelement" data-element); for the keyboard strings,
+ *     state(): the formula or the task in words, say(text), undo(again), slide(x, y) and
+ *     zoom(times) of the view}
+ * @returns {Object} {data(), refused(), update(), setEnabled(on), cursorPose(), detach()}
  */
 export const attach = (options) => {
     const {THREE, canvas, camera, sculptureRoot, engine, mol} = options;
@@ -100,6 +103,47 @@ export const attach = (options) => {
     /** @type {number[]|null} the atom under the pointer, as the presence cursor */
     let hover = null;
     let ignoreclicksuntil = 0;
+
+    /**
+     * Which way right, left, up and down of the view are, in the piece's own frame.
+     *
+     * @returns {number[][]} Unit vectors.
+     */
+    const viewSides = () => {
+        sculptureRoot.getWorldQuaternion(rootquat).invert();
+        camera.getWorldQuaternion(cameraquat).premultiply(rootquat);
+        return [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => work.set(x, y, 0).applyQuaternion(cameraquat).toArray());
+    };
+
+    const onCanvas = () => document.activeElement === canvas;
+
+    const keys = createMolKeys({
+        mol: mol,
+        strings: options.strings || {},
+        lang: document.documentElement.lang,
+        screen: (p) => {
+            work.set(p[0], p[1], p[2]);
+            sculptureRoot.localToWorld(work).project(camera);
+            return [work.x * canvas.clientWidth / 2, -work.y * canvas.clientHeight / 2];
+        },
+        spot: () => {
+            const atoms = mol.data && mol.data.atoms ? mol.data.atoms : [];
+            return freeSpot(atoms.map((row) => row.slice(2, 5)), viewSides());
+        },
+        state: options.state || (() => ''),
+        // Only for who is on the 3D view: a change someone else makes is not read out over a menu.
+        say: (text) => {
+            if (options.say && onCanvas()) {
+                options.say(text);
+            }
+        },
+        here: onCanvas,
+        shake: () => engine.molview && engine.molview.shake(viewSides()[0]),
+        undo: options.undo || (() => false),
+        slide: options.slide || (() => undefined),
+        zoom: options.zoom || (() => undefined),
+        later: (fn, ms) => window.setTimeout(fn, ms),
+    });
 
     /**
      * Point the raycaster through a client position.
@@ -192,6 +236,7 @@ export const attach = (options) => {
      * @param {number} y Client y.
      */
     const onClickAt = (x, y) => {
+        keys.click();
         const hit = pickAt(x, y);
         if (hit && hit.kind === 'bond') {
             mol.cycleBond(hit.a, hit.b);
@@ -430,13 +475,15 @@ export const attach = (options) => {
             mol.fill();
         } else if (ORDER_KEYS[key]) {
             mol.setOrder(ORDER_KEYS[key]);
-        } else if ((key === 'delete' || key === 'backspace') && mol.selected !== null) {
-            mol.remove({atoms: [mol.selected], bond: null});
+        } else if ((key === 'delete' || key === 'backspace') && (mol.selected !== null || mol.bondPicked)) {
+            keys.letGo();
+            mol.removePicked();
         } else if (key === 'escape' && traydrag) {
             stopTrayDrag();
         } else if (key === 'escape' && mol.armed) {
             mol.setArmed(false);
-        } else if (key === 'escape' && mol.selected !== null) {
+        } else if (key === 'escape' && (mol.selected !== null || mol.bondPicked)) {
+            keys.letGo();
             mol.select(null);
         } else {
             return false;
@@ -453,20 +500,35 @@ export const attach = (options) => {
         if (!enabled || event.defaultPrevented || isTyping(event.target)) {
             return;
         }
-        if (event.target.closest && event.target.closest('[role="alertdialog"]')) {
+        if (event.target.closest && event.target.closest('[role="alertdialog"], [role="dialog"]')) {
             return;
         }
-        if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
+        if (event.metaKey || event.altKey) {
             return;
         }
         const key = event.key.toLowerCase();
-        const handled = event.repeat ? (key === 'h' || !!ORDER_KEYS[key]) : plainKey(key);
+        let handled = false;
+        if (event.target === canvas && !traydrag) {
+            // Shift is for + and capital letters here; with an arrow it turns the view, which is desktopinput's.
+            handled = !(event.shiftKey && key.startsWith('arrow')) && keys.press(event.key, event.ctrlKey, event.repeat,
+                event.shiftKey);
+        } else if (!event.ctrlKey && !event.shiftKey) {
+            handled = event.repeat ? (key === 'h' || !!ORDER_KEYS[key]) : plainKey(key);
+        }
         if (handled) {
             event.preventDefault();
             event.stopPropagation();
         }
     };
 
+    /** Someone comes to the 3D view with the keyboard: say what is there. */
+    const onFocus = () => {
+        if (enabled && options.say) {
+            options.say(keys.describe());
+        }
+    };
+
+    canvas.addEventListener('focus', onFocus);
     canvas.addEventListener('pointerdown', onPointerDown, true);
     canvas.addEventListener('pointermove', onPointerMove, true);
     canvas.addEventListener('pointerup', onPointerUp, true);
@@ -485,11 +547,25 @@ export const attach = (options) => {
         pointer = null;
         hover = null;
         canvas.style.cursor = '';
+        keys.reset();
     };
 
     return {
+        /** The molecule tools have new data. */
+        data: () => {
+            if (enabled) {
+                keys.data();
+            }
+        },
+
+        /** The engine refused a change. */
+        refused: () => keys.refused(),
+
         /** Per frame: what is under the pointer (one pick per frame), for the cursor and the presence pose. */
         update: () => {
+            if (engine.molview) {
+                engine.molview.tick();
+            }
             if (!enabled || !pointerdirty) {
                 return;
             }
@@ -527,6 +603,7 @@ export const attach = (options) => {
         /** Remove every listener. */
         detach: () => {
             reset();
+            canvas.removeEventListener('focus', onFocus);
             canvas.removeEventListener('pointerdown', onPointerDown, true);
             canvas.removeEventListener('pointermove', onPointerMove, true);
             canvas.removeEventListener('pointerup', onPointerUp, true);

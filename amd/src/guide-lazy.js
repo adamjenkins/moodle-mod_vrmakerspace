@@ -385,6 +385,9 @@ export const createGuide = (root, options) => {
         window.setTimeout(refreshScrollHints, 50);
     };
 
+    /** @type {Element|null} where the keyboard was when the help opened */
+    let helpfrom = null;
+
     /**
      * Open or close the help panel.
      *
@@ -394,7 +397,17 @@ export const createGuide = (root, options) => {
         if (!helppanel) {
             return;
         }
+        const within = helppanel.contains(document.activeElement);
+        const wasopen = !helppanel.classList.contains('d-none');
+        if (open && !wasopen) {
+            helpfrom = document.activeElement;
+        }
         helppanel.classList.toggle('d-none', !open);
+        // The keyboard and a screen reader go into the help, and back where they were.
+        const to = open ? helppanel : helpfrom;
+        if (open !== wasopen && (open || within) && to && typeof to.focus === 'function') {
+            to.focus({preventScroll: true});
+        }
         window.setTimeout(refreshScrollHints, 50);
         if (helpbutton) {
             helpbutton.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -519,6 +532,22 @@ export const createGuide = (root, options) => {
                 break;
         }
     });
+    // "?" on the 3D view opens the help; "?" or Escape, there or in it, closes it. In the capture phase: with the help open
+    // Escape is the help's before it is any tool's.
+    const onHelpKey = (event) => {
+        if (!helppanel || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) {
+            return;
+        }
+        const open = !helppanel.classList.contains('d-none');
+        const here = event.target === region('canvas') || (open && helppanel.contains(event.target));
+        if (here && (event.key === '?' || (event.key === 'Escape' && open))) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            setHelp(!open);
+        }
+    };
+    root.addEventListener('keydown', onHelpKey, true);
+    listeners.push(() => root.removeEventListener('keydown', onHelpKey, true));
     const cue = modelscroll ? modelscroll.querySelector('.mod_vrmakerspace-morecue') : null;
     on(cue, 'click', () => {
         if (modelpanel) {

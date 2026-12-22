@@ -64,6 +64,9 @@ const MAX_COORD = 0.4;
 /** The same refusal or message is not repeated within this time (ms). */
 const MESSAGE_GAP = 1000;
 
+/** How far from where it was put a new free atom may be found (m). */
+const NEW_ATOM_REACH = 0.002;
+
 /**
  * Round to 5 decimals (never -0).
  *
@@ -201,7 +204,8 @@ export const targetStatus = (data, target) => {
  *     onChange (optional) is called when the element, order, armed state, selection or data changes. log and now are
  *     optional: where errors go, and the clock in ms.
  * @returns {Object} {element, setElement, order, setOrder, armed, setArmed, selected, select, pressElement, clickAtom,
- *     pick, join, replaceHydrogen, addAtom, bond, cycleBond,
+ *     pick, join, replaceHydrogen, typeElement, settling, bondPicked, selectBond, held, hold, removePicked, addAtom, bond,
+ *     cycleBond,
  *     remove, fill, update, data, atom, bondOrder, count, dispose}
  */
 export const createMolTools = (options) => {
@@ -219,10 +223,16 @@ export const createMolTools = (options) => {
     let armed = false;
     /** @type {number|null} the atom picked for Delete */
     let selected = null;
+    /** @type {number[]|null} the bond picked with the keyboard, [lower id, higher id]; never together with an atom */
+    let pickedbond = null;
+    /** @type {number|null} the atom held with the keyboard, which the next one is joined to */
+    let held = null;
     /**
-     * A replacement whose new atom is picked next.
+     * A new atom (typed, or in place of a hydrogen) that is picked once the data shows it.
      *
-     * @type {{anchor: (number|null), el: string, before: Set<number>}|null}
+     * at is where a free one was put: someone else's new atom is elsewhere.
+     *
+     * @type {{anchor: (number|null), el: string, before: Set<number>, at: (number[]|null)}|null}
      */
     let replacing = null;
     /** @type {Object|null} the last molecule data */
@@ -484,10 +494,97 @@ export const createMolTools = (options) => {
         select: (id) => {
             const value = id === null || id === undefined ? null : Number(id);
             replacing = null;
-            if (value !== selected) {
+            if (value !== selected || pickedbond) {
                 selected = value;
+                pickedbond = null;
                 changed();
             }
+        },
+
+        /** @returns {number[]|null} The bond picked with the keyboard, [lower id, higher id]. */
+        get bondPicked() {
+            return pickedbond ? pickedbond.slice() : null;
+        },
+
+        /**
+         * Pick a bond (with the keyboard: a click on a bond changes it at once). The picked atom is let go.
+         *
+         * @param {number} a Atom id.
+         * @param {number} b Atom id.
+         */
+        selectBond: (a, b) => {
+            if (bondOrder(a, b) > 0) {
+                replacing = null;
+                selected = null;
+                pickedbond = [Math.min(a, b), Math.max(a, b)];
+                changed();
+            }
+        },
+
+        /** @returns {number|null} The atom held with the keyboard, for the next one to be joined to. */
+        get held() {
+            return held;
+        },
+
+        /**
+         * Hold an atom to join it to another, or let go.
+         *
+         * @param {number|null} id Atom id.
+         */
+        hold: (id) => {
+            if (id !== held) {
+                held = id;
+                changed();
+            }
+        },
+
+        /** @returns {boolean} Whether a new atom is on its way and is picked when it comes. */
+        get settling() {
+            return replacing !== null;
+        },
+
+        /**
+         * An element typed on the keyboard: in place of a picked hydrogen, bonded to another picked atom, or free with
+         * nothing picked. Unlike a press on the tray it leaves nothing armed, and the new atom is picked when it comes,
+         * so a chain can be typed.
+         *
+         * @param {string} sym Element.
+         * @param {number[]} at Where a free atom goes.
+         * @returns {boolean} Whether it was sent.
+         */
+        typeElement: (sym, at) => {
+            if (!ELEMENTS.includes(sym) || pickedbond) {
+                return false;
+            }
+            api.setElement(sym);
+            api.setArmed(false);
+            const anchor = selected !== null && atoms.has(selected) ? selected : null;
+            if (anchor !== null && atoms.get(anchor).el === 'H' && sym !== 'H' && api.replaceHydrogen(anchor, sym)) {
+                return true;
+            }
+            // Set before sending, as in replaceHydrogen.
+            replacing = {anchor: anchor, el: sym, before: new Set(atoms.keys()),
+                at: anchor === null ? cleanPoint(at) || [0, 0, 0] : null};
+            if (!api.addAtom(sym, anchor, at)) {
+                replacing = null;
+                return false;
+            }
+            return true;
+        },
+
+        /**
+         * Delete the picked atom or bond.
+         *
+         * @returns {boolean} Whether it was sent.
+         */
+        removePicked: () => {
+            if (pickedbond) {
+                const bond = pickedbond;
+                pickedbond = null;
+                changed();
+                return api.remove({atoms: [], bond: bond});
+            }
+            return selected !== null && api.remove({atoms: [selected], bond: null});
         },
 
         /**
@@ -514,7 +611,7 @@ export const createMolTools = (options) => {
             const add = anchor === null ? {k: 'qadd', sh: sym, ids: [], p: cleanPoint(atom.p) || [0, 0, 0]}
                 : {k: 'qadd', sh: sym, ids: [anchor], n: 1};
             // Set before sending: data that comes back during the send (an engine that answers at once) finds it.
-            replacing = {anchor: anchor, el: sym, before: new Set(atoms.keys())};
+            replacing = {anchor: anchor, el: sym, before: new Set(atoms.keys()), at: anchor === null ? add.p : null};
             if (!sendOps([{k: 'qdel', ids: [h]}, add])) {
                 replacing = null;
                 return false;
@@ -764,7 +861,8 @@ export const createMolTools = (options) => {
             });
             if (replacing) {
                 const made = [...atoms.values()].find((atom) => !replacing.before.has(atom.id) && atom.el === replacing.el
-                    && (replacing.anchor === null || bondOrder(atom.id, replacing.anchor) > 0));
+                    && (replacing.anchor === null ? atom.p.every((v, k) => Math.abs(v - replacing.at[k]) < NEW_ATOM_REACH)
+                        : bondOrder(atom.id, replacing.anchor) > 0));
                 if (made) {
                     selected = made.id;
                     replacing = null;
@@ -772,6 +870,12 @@ export const createMolTools = (options) => {
             }
             if (selected !== null && !atoms.has(selected)) {
                 selected = null;
+            }
+            if (pickedbond && bondOrder(pickedbond[0], pickedbond[1]) === 0) {
+                pickedbond = null;
+            }
+            if (held !== null && !atoms.has(held)) {
+                held = null;
             }
             changed();
         },
@@ -810,6 +914,8 @@ export const createMolTools = (options) => {
             atoms = new Map();
             bonds = new Map();
             selected = null;
+            pickedbond = null;
+            held = null;
         },
     };
     return api;

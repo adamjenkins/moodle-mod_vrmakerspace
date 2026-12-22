@@ -678,10 +678,21 @@
     scroll-margin-top: 4.25rem;
 }
 
+/* The keys that turn, zoom and slide the view, beside the mouse's: + and - and Ctrl with the arrows are Molecules' only. */
+.mod_vrmakerspace-studio .mod_vrmakerspace-viewkeys {
+    display: none;
+    white-space: nowrap;
+}
+
+.mod_vrmakerspace-studio.mod_vrmakerspace-method-molecule .mod_vrmakerspace-viewkeys {
+    display: inline;
+}
+
 /* The keyboard help is of no use without a keyboard and a mouse. */
 @media (hover: none) and (pointer: coarse) {
     .mod_vrmakerspace-studio [data-region="sculpthelp"],
     .mod_vrmakerspace-studio [data-region="modelhelp"],
+    .mod_vrmakerspace-studio.mod_vrmakerspace-method-molecule .mod_vrmakerspace-viewkeys,
     .mod_vrmakerspace-studio .mod_vrmakerspace-helppanel .mod_vrmakerspace-molrows .mod_vrmakerspace-molkeys {
         display: none;
     }

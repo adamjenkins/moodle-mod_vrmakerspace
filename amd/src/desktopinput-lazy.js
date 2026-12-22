@@ -72,6 +72,12 @@ const CURSOR_COLOURS = {
 const TEXT_INPUTS = ['text', 'search', 'email', 'url', 'tel', 'password', 'number', 'date', 'datetime-local',
     'month', 'time', 'week'];
 
+/** How far an arrow key with Shift turns the view (OrbitControls' keyRotateSpeed). */
+const KEY_TURN = 8;
+
+/** How far an arrow key slides the view, times the distance to what it looks at. */
+const KEY_SLIDE = 0.05;
+
 /**
  * Whether a key event comes from a place where the user types text.
  *
@@ -515,6 +521,8 @@ export const attach = (options) => {
     controls.minDistance = 0.15;
     controls.maxDistance = 3;
     controls.zoomSpeed = 0.8;
+    // Shift and an arrow key turn the view: about six degrees a press, not under one.
+    controls.keyRotateSpeed = KEY_TURN;
     controls.mouseButtons = {LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE};
     controls.touches = {ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN};
     controls.listenToKeyEvents(canvas);
@@ -522,6 +530,30 @@ export const attach = (options) => {
 
     return {
         controls: controls,
+
+        /**
+         * Slide the view (the keyboard in Molecules, where the plain arrows go from atom to atom).
+         *
+         * @param {number} x To the right, in steps.
+         * @param {number} y Up, in steps.
+         */
+        slide: (x, y) => {
+            const step = camera.position.distanceTo(controls.target) * KEY_SLIDE;
+            const by = new THREE.Vector3(x * step, y * step, 0).applyQuaternion(camera.quaternion);
+            camera.position.add(by);
+            controls.target.add(by);
+        },
+
+        /**
+         * Come closer or go back (the + and - keys in Molecules).
+         *
+         * @param {number} times The new distance, times the one now.
+         */
+        zoom: (times) => {
+            const away = camera.position.clone().sub(controls.target);
+            away.setLength(Math.max(controls.minDistance, Math.min(controls.maxDistance, away.length() * times)));
+            camera.position.copy(controls.target).add(away);
+        },
 
         /**
          * Per frame: view damping, then the raycast of the last pointer position (one per frame).

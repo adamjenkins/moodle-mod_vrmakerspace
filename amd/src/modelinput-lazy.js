@@ -839,13 +839,18 @@ export const attach = (options) => {
         const key = event.key.toLowerCase();
         event.stopPropagation();
         const command = event.ctrlKey || event.metaKey;
+        if (key === 'tab') {
+            // Tab is the browser's: it keeps what was done and moves on.
+            finishGesture(true);
+            return;
+        }
         if (key === 'escape') {
             finishGesture(false);
         } else if (key === 'enter' && gesture.modal) {
             finishGesture(true);
         } else if (!command && !event.altKey && !event.repeat && AXIS_KEYS.includes(key)) {
             changeAxis(key);
-        } else if (!(key === 'tab' || (command && (key === 'z' || key === 'y')))) {
+        } else if (!(command && (key === 'z' || key === 'y'))) {
             return;
         }
         event.preventDefault();
@@ -914,7 +919,7 @@ export const attach = (options) => {
         if (!enabled || event.defaultPrevented || isTyping(event.target)) {
             return;
         }
-        if (event.target.closest && event.target.closest('[role="alertdialog"]')) {
+        if (event.target.closest && event.target.closest('[role="alertdialog"], [role="dialog"]')) {
             return;
         }
         if (gesture) {

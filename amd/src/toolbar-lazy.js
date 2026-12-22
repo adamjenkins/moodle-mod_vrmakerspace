@@ -277,11 +277,7 @@ export const createToolbar = (root, options) => {
         molelement: (button) => mol.pressElement(button.dataset.element),
         molorder: (button) => mol.setOrder(Number(button.dataset.order)),
         molfill: () => mol.fill(),
-        moldelete: () => {
-            if (mol.selected !== null) {
-                mol.remove({atoms: [mol.selected], bond: null});
-            }
-        },
+        moldelete: () => mol.removePicked(),
         molstyle: (button) => {
             molstyle = button.dataset.style === 'space' ? 'space' : 'ball';
             run('molStyle', molstyle);
@@ -468,7 +464,7 @@ export const createToolbar = (root, options) => {
         press(root, 'molelement', (button) => mol.armed && button.dataset.element === mol.element);
         press(root, 'molorder', (button) => Number(button.dataset.order) === mol.order);
         root.querySelectorAll('[data-action="moldelete"]').forEach((button) => {
-            button.disabled = mol.selected === null;
+            button.disabled = mol.selected === null && !mol.bondPicked;
         });
     }
 

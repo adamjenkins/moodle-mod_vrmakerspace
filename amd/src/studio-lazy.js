@@ -41,7 +41,8 @@ import {createTools} from 'mod_vrmakerspace/tools-lazy';
 import {createModelTools} from 'mod_vrmakerspace/modeltools-lazy';
 import {attach as attachDesktop} from 'mod_vrmakerspace/desktopinput-lazy';
 import {attach as attachModelInput} from 'mod_vrmakerspace/modelinput-lazy';
-import {createMolTools} from 'mod_vrmakerspace/moltools-lazy';
+import {createMolTools, targetStatus} from 'mod_vrmakerspace/moltools-lazy';
+import {MOLKEY_STRING_KEYS} from 'mod_vrmakerspace/molkeys-lazy';
 import {attach as attachMolInput} from 'mod_vrmakerspace/molinput-lazy';
 import {MOLECULE_STRING_KEYS} from 'mod_vrmakerspace/vrpalette-lazy';
 import {createToolbar} from 'mod_vrmakerspace/toolbar-lazy';
@@ -74,7 +75,7 @@ const STRING_KEYS = [
     'meshrefused_nosolid', 'undoreset', 'leavesavefailed',
     'modelopenedges', 'modelshortcuts', 'vrmodelhelp', 'vrmodelselecthelp', 'meshlayer',
     'molempty', 'moltask', 'moltask_done', 'moltask_notyet', 'moltask_parts', 'molfree',
-    ...MOLECULE_STRING_KEYS,
+    ...MOLECULE_STRING_KEYS, ...MOLKEY_STRING_KEYS,
 ];
 
 /** Height of the desktop camera above the piece's centre when the studio opens (m). */
@@ -1281,6 +1282,48 @@ const run = (root, config, strings, extra) => {
         return method === 'molecule' ? view.molbackdrop : view.backdrop;
     };
 
+    /** Show the ring on the picked atom or bond, in Molecules. */
+    const showMolPick = () => {
+        if (!engine.molview) {
+            return;
+        }
+        const shown = method === 'molecule' && !readonly && moltools;
+        engine.molview.setSelected(shown ? moltools.selected : null, shown ? moltools.bondPicked : null,
+            shown ? moltools.held : null);
+    };
+
+    /**
+     * The molecule in words, for a screen reader: how it stands with the task, or its formula.
+     *
+     * @returns {string} '' with no atoms.
+     */
+    const moleculeInWords = () => {
+        const data = moltools ? moltools.data : null;
+        if (!data || !data.formula) {
+            return '';
+        }
+        const status = targetStatus(data, typeof config.moltarget === 'string' ? config.moltarget : '');
+        let key = 'molformula';
+        if (status.target) {
+            key = status.match ? 'moltask_done' : 'moltask_notyet';
+        }
+        const pieces = data.components > 1 ? ' ' + fill(strings.molsay_pieces, data.components) : '';
+        return fill(strings[key], data.formula) + pieces;
+    };
+
+    /**
+     * Have a screen reader say something about the molecule; nothing shows.
+     *
+     * @param {string} text What.
+     */
+    const sayMolecule = (text) => {
+        const box = root.querySelector('[data-region="molsay"]');
+        if (box) {
+            // The same words twice are only read again if the text changes.
+            box.textContent = box.textContent === text ? text + '\u00a0' : text;
+        }
+    };
+
     /**
      * Put the current method into effect: which tools listen, and whether the mesh shows its edit marks.
      */
@@ -1298,7 +1341,7 @@ const run = (root, config, strings, extra) => {
             molinput.setEnabled(molecules && !inVr);
         }
         if (engine.molview) {
-            engine.molview.setSelected(molecules && moltools ? moltools.selected : null);
+            showMolPick();
             toolbar.setMolStyle(engine.molview.style);
         }
         // The tips and the pictures of Clay and Shapes do not fit Molecules: styles.css hides them.
@@ -1313,7 +1356,7 @@ const run = (root, config, strings, extra) => {
     };
 
     /**
-     * Change method (the switch or the Tab key).
+     * Change method (the switch).
      *
      * @param {string} name 'sculpt', 'model' or 'molecule'.
      */
@@ -1611,7 +1654,8 @@ const run = (root, config, strings, extra) => {
 
     /**
      * Escape closes the question of Turn into clay, else leaves the full-window fallback (the browser handles
-     * its own full screen). Tab on the 3D view switches method when there are two; Shift+Tab still leaves it.
+     * its own full screen). Tab is left to the browser: it used to switch method on the 3D view, a trap for whoever has
+     * no mouse.
      *
      * @param {KeyboardEvent} event The event.
      */
@@ -1623,12 +1667,6 @@ const run = (root, config, strings, extra) => {
             closeBake(false);
         } else if (event.key === 'Escape' && fullwindow) {
             toggleFullscreen();
-        } else if (event.key === 'Tab' && event.target === canvas && !event.shiftKey && !event.ctrlKey && !event.metaKey
-                && !event.altKey && !readonly && tools && methods.length > 1 && !(xr && xr.active)) {
-            event.preventDefault();
-            const next = methods[(methods.indexOf(method) + 1) % methods.length];
-            setMethod(next);
-            toolbar.message(strings['method_' + next], MESSAGE_TIME);
         }
     };
 
@@ -1726,6 +1764,9 @@ const run = (root, config, strings, extra) => {
         if (moltools) {
             moltools.update(data);
         }
+        if (molinput) {
+            molinput.data();
+        }
         toolbar.showMolecule(data);
         // The molecule is laid out again at every step: the stand follows at once, not on its next tick, so no atom is
         // ever seen through the disc for a moment (owner, 2026-12-22).
@@ -1734,6 +1775,9 @@ const run = (root, config, strings, extra) => {
     unsubscribers.push(engine.on('meshrefused', (detail) => {
         if (detail && detail.reason) {
             messageByKey('meshrefused_' + detail.reason);
+        }
+        if (molinput) {
+            molinput.refused();
         }
     }));
     unsubscribers.push(engine.on('error', (detail) => {
@@ -2071,9 +2115,7 @@ const run = (root, config, strings, extra) => {
                     onRefused: (reason) => messageByKey('meshrefused_' + reason),
                     onMessage: (key, a) => messageByKey(key, a),
                     onChange: () => {
-                        if (engine.molview) {
-                            engine.molview.setSelected(method === 'molecule' ? moltools.selected : null);
-                        }
+                        showMolPick();
                         refreshTools();
                     },
                     log: (error) => Log.debug(error),
@@ -2115,6 +2157,20 @@ const run = (root, config, strings, extra) => {
                 mol: moltools,
                 keyroot: root,
                 trayroot: root,
+                strings: strings,
+                state: moleculeInWords,
+                say: sayMolecule,
+                undo: (again) => {
+                    const can = again ? tools.canRedo() : tools.canUndo();
+                    if (can && again) {
+                        tools.redo();
+                    } else if (can) {
+                        tools.undo();
+                    }
+                    return can;
+                },
+                slide: (x, y) => desktop.slide(x, y),
+                zoom: (times) => desktop.zoom(times),
             });
         }
         xr = createXrStudio({

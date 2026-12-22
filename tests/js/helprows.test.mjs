@@ -62,6 +62,7 @@ const element = (classes = '') => {
         querySelector: () => null,
         querySelectorAll: () => [],
         send: (type, target) => listeners[type]({target}),
+        sendEvent: (type, event) => listeners[type](event),
     };
     return made;
 };
@@ -82,10 +83,18 @@ const studio = () => {
     help.dataset.action = 'help';
     const more = element();
     more.dataset.action = 'moretools';
-    root.querySelector = (selector) => ({'[data-region="helppanel"]': panel, '[data-action="moretools"]': more,
+    const canvas = element();
+    const key = (name, target) => {
+        let stopped = false;
+        root.sendEvent('keydown', {key: name, target, preventDefault: () => undefined, stopImmediatePropagation: () => {
+            stopped = true;
+        }});
+        return stopped;
+    };
+    root.querySelector = (selector) => ({'[data-region="canvas"]': canvas, '[data-region="helppanel"]': panel, '[data-action="moretools"]': more,
         '.mod_vrmakerspace-helpbutton': help}[selector] || null);
     const guide = createGuide(root, {});
-    return {panel, help, more, guide, press: (button) => root.send('click', button)};
+    return {panel, help, more, guide, key, canvas, press: (button) => root.send('click', button)};
 };
 
 test('More closes an open help, which would cover the buttons More brings', () => {
@@ -97,6 +106,23 @@ test('More closes an open help, which would cover the buttons More brings', () =
     assert.equal(help.attributes['aria-expanded'], 'false');
     press(help);
     assert.equal(panel.classList.contains('d-none'), false, 'the "?" opens it again with More on');
+});
+
+test('"?" on the 3D view opens and closes the help, and Escape there closes it before it reaches the tools', () => {
+    const {panel, press, help, key, canvas} = studio();
+    const stopped = key('?', canvas);
+    assert.equal(stopped, true);
+    assert.equal(panel.classList.contains('d-none'), false);
+    assert.equal(key('Escape', canvas), true);
+    assert.equal(panel.classList.contains('d-none'), true);
+    assert.equal(key('Escape', canvas), false, 'with the help closed Escape is the tools\'');
+    press(help);
+    key('?', canvas);
+    assert.equal(panel.classList.contains('d-none'), true);
+});
+
+test('the help can take the keyboard', () => {
+    assert.match(template, /data-region="helppanel" role="dialog" tabindex="-1"/);
 });
 
 const template = read('templates/studio.mustache');
@@ -138,7 +164,7 @@ test('the help has rows of a picture or keys and a few words, no paragraphs', ()
 });
 
 test('each picture says how in words for screen readers', () => {
-    [['data-region="molhelp"', '</div>', 8], ['help_mouse', '{{#cansculpt}}', 13],
+    [['data-region="molhelp"', '</div>', 9], ['help_mouse', '{{#cansculpt}}', 13],
         ['data-region="vrmolhelp"', '</table>', 4]].forEach(([from, to, count]) => {
         const pictures = rows(from, to).filter(({picture}) => /<svg/.test(picture));
         assert.equal(pictures.length, count, from);

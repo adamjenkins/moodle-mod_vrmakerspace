@@ -55,6 +55,16 @@ const SELECTED_COLOUR = 0xff8c1a;
 /** How much bigger than its ball the picked atom's ring is. */
 const SELECTED_GROW = 1.35;
 
+/** Size of the ring round the atom held for joining, times the atom. */
+const HELD_GROW = 1.7;
+
+/** Size of the ring round the middle of a picked bond, times the bond's length. */
+const BOND_RING = 0.3;
+
+/** How long the ring shakes (ms), and how far (m). */
+const SHAKE_TIME = 350;
+const SHAKE_REACH = 0.006;
+
 /**
  * Create the view of the molecule.
  *
@@ -81,12 +91,28 @@ export const createMolView = (THREE, parent) => {
         group.add(mesh);
     });
 
-    const ring = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14),
-        new THREE.MeshBasicMaterial({color: SELECTED_COLOUR, wireframe: true, transparent: true, opacity: 0.7, depthWrite: false}));
+    // A circle that always faces the viewer, so that the atom in it stays in full view.
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 48),
+        new THREE.MeshBasicMaterial({color: SELECTED_COLOUR, side: THREE.DoubleSide, transparent: true, depthWrite: false,
+            depthTest: false}));
     ring.name = 'vrmakerspace-molecule-selected';
     ring.visible = false;
     ring.renderOrder = 2;
     ring.raycast = () => undefined;
+    // Seen through the atoms in front of it (depthTest), as the view never turns by itself to show it.
+    const holdring = new THREE.Mesh(ring.geometry, ring.material);
+    holdring.name = 'vrmakerspace-molecule-held';
+    holdring.visible = false;
+    holdring.renderOrder = 2;
+    holdring.raycast = () => undefined;
+    const parentquat = new THREE.Quaternion();
+    [ring, holdring].forEach((mesh) => {
+        mesh.onBeforeRender = (renderer, scene, camera) => {
+            group.getWorldQuaternion(parentquat).invert();
+            camera.getWorldQuaternion(mesh.quaternion).premultiply(parentquat);
+            mesh.updateMatrixWorld();
+        };
+    });
     // In the group only while it shows, so it never counts in the piece's bounds (the quick view frames them all).
 
     /** @type {Object|null} the data on show */
@@ -94,6 +120,13 @@ export const createMolView = (THREE, parent) => {
     let style = 'ball';
     /** @type {number|null} */
     let selected = null;
+    /** @type {number[]|null} the picked bond */
+    let pickedbond = null;
+    /** @type {number|null} the held atom */
+    let held = null;
+    /** When the ring started to shake (ms), or 0. */
+    let shaking = 0;
+    const shakeside = new THREE.Vector3();
     /** @type {Map<number, {el: string, p: Object, r: number}>} atom id → what is drawn */
     let drawn = new Map();
     /** @type {{a: number, b: number, n: number}[]} the bonds drawn */
@@ -222,16 +255,35 @@ export const createMolView = (THREE, parent) => {
         balls.computeBoundingSphere();
     };
 
-    /** Show the ring round the picked atom. */
-    const writeSelected = () => {
-        const atom = selected === null ? null : drawn.get(selected);
-        ring.visible = !!atom;
+    /**
+     * Put a ring round an atom, or take it away.
+     *
+     * @param {Object} mesh The ring.
+     * @param {number|null} id Atom id.
+     * @param {number} grow Its size, times the atom's.
+     */
+    const ringAtom = (mesh, id, grow) => {
+        const atom = id === null ? null : drawn.get(id);
+        mesh.visible = !!atom;
         if (atom) {
-            ring.position.copy(atom.p);
-            ring.scale.setScalar(atom.r * SELECTED_GROW);
-            group.add(ring);
+            mesh.position.copy(atom.p);
+            mesh.scale.setScalar(atom.r * grow);
+            group.add(mesh);
         } else {
-            group.remove(ring);
+            group.remove(mesh);
+        }
+    };
+
+    /** Show the ring round the picked atom or bond, and the wider one round the held atom. */
+    const writeSelected = () => {
+        ringAtom(ring, selected, SELECTED_GROW);
+        ringAtom(holdring, held, HELD_GROW);
+        const ends = pickedbond ? pickedbond.map((id) => drawn.get(id)) : [];
+        if (ends.length === 2 && ends[0] && ends[1]) {
+            ring.position.copy(ends[0].p).add(ends[1].p).multiplyScalar(0.5);
+            ring.scale.setScalar(ends[0].p.distanceTo(ends[1].p) * BOND_RING);
+            ring.visible = true;
+            group.add(ring);
         }
     };
 
@@ -320,13 +372,41 @@ export const createMolView = (THREE, parent) => {
         },
 
         /**
-         * Mark the picked atom.
+         * Mark the picked atom or bond, and the atom held for joining.
          *
          * @param {number|null} id Atom id, or null for none.
+         * @param {number[]|null} [bond] The picked bond's atoms, or null for none.
+         * @param {number|null} [heldid] The held atom, or null for none.
          */
-        setSelected: (id) => {
+        setSelected: (id, bond = null, heldid = null) => {
             selected = id === null || id === undefined ? null : Number(id);
+            pickedbond = bond;
+            held = heldid;
             writeSelected();
+        },
+
+        /**
+         * Shake the ring a little: what was asked cannot be done there.
+         *
+         * @param {number[]} side Which way, across the view: a unit vector in the piece's own frame.
+         */
+        shake: (side) => {
+            shaking = performance.now();
+            shakeside.set(side[0], side[1], side[2]);
+        },
+
+        /** Per frame: the shake. */
+        tick: () => {
+            if (!shaking) {
+                return;
+            }
+            const t = (performance.now() - shaking) / SHAKE_TIME;
+            writeSelected();
+            if (t >= 1) {
+                shaking = 0;
+                return;
+            }
+            ring.position.addScaledVector(shakeside, Math.sin(t * Math.PI * 6) * SHAKE_REACH * (1 - t));
         },
 
         /**

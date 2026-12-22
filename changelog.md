@@ -7,6 +7,12 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Added
 
+- Molecules can be built with the keyboard alone, on the 3D view (`amd/src/molkeys-lazy.js`): a circle marks the current atom
+  or bond and shows through the atoms in front of it; the arrows go to the nearest one that way, Page Up and Page Down
+  to the one before and after; a letter (C N O F S P I, B bromine, L chlorine) puts an atom there and goes to it, so C C
+  O H is ethanol; 1 2 3 set the bond, Space on two atoms joins them, Escape and a letter start a new piece, Delete
+  removes. Ctrl+arrows slide the view, + and - zoom. Each step and the state of the task are said to screen readers.
+- "?" on the 3D view opens the help and Escape closes it; the keyboard goes into the help and back where it was.
 - Molecules (MOLECULES-CONTRACT 2026-12-22): `methods` gains `molecule` and `all` (`session_manager::METHODS_MOLECULE`,
   `METHODS_ALL`, with `has_sculpt()`, `has_model()`, `has_molecules()`); molecules only starts from `empty`
   (`startmodel_needsnothing`).
@@ -26,6 +32,11 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Changed
 
+- **Tab on the 3D view no longer switches between Clay, Shapes and Molecules: it moves on, as everywhere else.** It was a
+  trap for people without a mouse. The buttons switch, and the keyboard reaches them. If you were used to it: Shift+Tab
+  to the buttons, then Enter.
+- The picked atom has a circle round it that always faces the viewer, in place of a net over it.
+- Shift+arrows turn the view about six degrees a press; it was under one.
 - The help panel ("?"): Molecules' paragraph of keys is now a list of strips (what to click, what comes of it) with a
   few words and the key, first in the panel; rows of key caps replace the three "In VR" paragraphs; the string
   `molshortcuts` is gone. The keys 1, 2 and 3 are named on the bond buttons only. Every picture has its words for
