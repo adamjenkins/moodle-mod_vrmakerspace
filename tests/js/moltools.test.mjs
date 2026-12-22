@@ -25,6 +25,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createMolTools, formulaLabel, formulaParts, hillFormula, parseFormula, targetStatus}
     from '../../amd/src/moltools-lazy.js';
+import {applyMeshOp, cleanMeshOp} from '../../js/engine/polyops.js';
+import {PolyDoc} from '../../js/engine/polymesh.js';
+import {moleculeData} from '../../js/engine/molecule.js';
 
 /**
  * Molecule data as the engine posts it.
@@ -259,4 +262,88 @@ test('clicking an atom already bonded to the picked one only moves the pick', ()
     r.mol.clickAtom(2);
     assert.deepEqual(r.sent, []);
     assert.equal(r.mol.selected, 2);
+});
+
+/**
+ * Molecule tools wired to the real engine: each op is cleaned and applied to a document, and after each stroke the
+ * tools get the document's molecule data, as the studio's engine client gives it.
+ *
+ * @returns {Object} {mol, doc, refused}
+ */
+const engineRig = () => {
+    const r = {doc: new PolyDoc(), refused: []};
+    let stroke = 0;
+    let index = 0;
+    const session = {
+        author: () => 'u1',
+        submit: (op) => {
+            if (op.k === 'end') {
+                r.mol.update(moleculeData(r.doc));
+                return true;
+            }
+            index++;
+            const clean = cleanMeshOp(Object.assign({a: 'u1', i: index}, op));
+            assert.ok(clean, 'clean: ' + JSON.stringify(op));
+            const result = applyMeshOp(r.doc, clean);
+            assert.equal(result.ok, true, JSON.stringify(op) + ' refused ' + result.reason);
+            return true;
+        },
+    };
+    r.mol = createMolTools({
+        session,
+        tools: {allocStroke: () => ++stroke, recordStroke: () => undefined},
+        onRefused: (name) => r.refused.push(name),
+        now: () => 0,
+    });
+    r.mol.update(moleculeData(r.doc));
+    return r;
+};
+
+test('ethanol the owner\'s way: C-C, Add hydrogens, pick an H, press O, Add hydrogens (2026-12-22)', () => {
+    const r = engineRig();
+    r.mol.pressElement('C');
+    assert.equal(r.mol.addAtom('C', null, [0, 0, 0]), true);
+    const c1 = r.mol.data.atoms[0][0];
+    r.mol.clickAtom(c1);
+    assert.equal(r.mol.atom(c1).el, 'C');
+    r.mol.fill();
+    assert.equal(r.mol.data.formula, 'C2H6');
+
+    // Pick one hydrogen (armed C would bond to it: Escape first, as the studio does) and press O.
+    r.mol.setArmed(false);
+    const h = r.mol.data.atoms.find((row) => row[1] === 'H')[0];
+    r.mol.clickAtom(h);
+    assert.equal(r.mol.selected, h);
+    assert.equal(r.mol.pressElement('O'), true);
+    assert.equal(r.mol.data.formula, 'C2H5O');
+    // The pick moved to the new oxygen, which sits on a carbon where the hydrogen was.
+    const o = r.mol.selected;
+    assert.equal(r.mol.atom(o).el, 'O');
+    const carbonOf = r.mol.data.bonds.find((b) => b.includes(o));
+    assert.ok(carbonOf, 'the O is bonded');
+    assert.equal(r.mol.atom(carbonOf[0] === o ? carbonOf[1] : carbonOf[0]).el, 'C');
+    assert.equal(r.mol.atom(h), null, 'the hydrogen is gone');
+
+    r.mol.fill();
+    assert.equal(r.mol.data.formula, 'C2H6O');
+    assert.equal(r.mol.data.complete, true);
+    assert.equal(r.mol.data.components, 1);
+    const onO = r.mol.data.bonds.filter((b) => b.includes(o)).map((b) => (b[0] === o ? b[1] : b[0]));
+    assert.deepEqual(onO.map((id) => r.mol.atom(id).el).sort(), ['C', 'H']);
+    assert.deepEqual(r.refused, []);
+});
+
+test('replacing a hydrogen is one stroke, and with a carbon picked an element still bonds a new atom to it', () => {
+    const r = rig();
+    r.mol.update(molecule([[1, 'C'], [2, 'H']], [[1, 2, 1]]));
+    r.mol.clickAtom(2);
+    r.mol.pressElement('N');
+    assert.deepEqual(r.sent, [{k: 'qdel', ids: [2], s: 1}, {k: 'qadd', sh: 'N', ids: [1], n: 1, s: 1}, {k: 'end', s: 1}]);
+    assert.deepEqual(r.stack, [1]);
+
+    const s = rig();
+    s.mol.update(molecule([[1, 'C'], [2, 'H']], [[1, 2, 1]]));
+    s.mol.clickAtom(1);
+    s.mol.pressElement('O');
+    assert.deepEqual(s.sent, [{k: 'qadd', sh: 'O', ids: [1], n: 1, s: 1}, {k: 'end', s: 1}]);
 });

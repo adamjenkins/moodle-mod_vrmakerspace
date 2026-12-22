@@ -200,7 +200,7 @@ export const targetStatus = (data, target) => {
  *     onChange (optional) is called when the element, order, armed state, selection or data changes. log and now are
  *     optional: where errors go, and the clock in ms.
  * @returns {Object} {element, setElement, order, setOrder, armed, setArmed, selected, select, pressElement, clickAtom,
- *     pick, join, addAtom, bond, cycleBond,
+ *     pick, join, replaceHydrogen, addAtom, bond, cycleBond,
  *     remove, fill, update, data, atom, bondOrder, count, dispose}
  */
 export const createMolTools = (options) => {
@@ -218,6 +218,12 @@ export const createMolTools = (options) => {
     let armed = false;
     /** @type {number|null} the atom picked for Delete */
     let selected = null;
+    /**
+     * A replacement whose new atom is picked next.
+     *
+     * @type {{anchor: (number|null), el: string, before: Set<number>}|null}
+     */
+    let replacing = null;
     /** @type {Object|null} the last molecule data */
     let data = null;
     /** @type {Map<number, {id: number, el: string, p: number[]}>} */
@@ -476,6 +482,7 @@ export const createMolTools = (options) => {
          */
         select: (id) => {
             const value = id === null || id === undefined ? null : Number(id);
+            replacing = null;
             if (value !== selected) {
                 selected = value;
                 changed();
@@ -483,10 +490,42 @@ export const createMolTools = (options) => {
         },
 
         /**
-         * A click on an element of the tray. With an atom picked, a new atom of that element is bonded to it (the pick
-         * stays, so more can follow). Otherwise the element is armed; pressing the armed element again keeps it armed
-         * (it used to disarm it, so the next click on an atom only picked it: owner, 2026-12-22). Escape, or a click on
-         * the empty view once there is a molecule, disarms.
+         * Turn a hydrogen into another element, on the same bond, as one stroke (one undo): the hydrogen goes and the
+         * new atom is bonded where it was; the layout then gives the bond its new length. The new atom is picked once
+         * the data shows it, so a second element changes it again, and Add hydrogens fills its free bonds (owner,
+         * 2026-12-22: ethane, pick an H, O, Add hydrogens, and it is ethanol).
+         *
+         * @param {number} id The hydrogen.
+         * @param {string} sym The element it becomes.
+         * @returns {boolean} Whether it was sent.
+         */
+        replaceHydrogen: (id, sym) => {
+            const h = Number(id);
+            const atom = atoms.get(h);
+            if (!atom || atom.el !== 'H' || !ELEMENTS.includes(sym) || sym === 'H') {
+                return false;
+            }
+            const neighbours = [...(bonds.get(h) || new Map()).keys()].filter((n) => atoms.has(n));
+            if (neighbours.length > 1) {
+                return false;
+            }
+            const anchor = neighbours.length ? neighbours[0] : null;
+            const add = anchor === null ? {k: 'qadd', sh: sym, ids: [], p: cleanPoint(atom.p) || [0, 0, 0]}
+                : {k: 'qadd', sh: sym, ids: [anchor], n: 1};
+            const before = new Set(atoms.keys());
+            if (!sendOps([{k: 'qdel', ids: [h]}, add])) {
+                return false;
+            }
+            replacing = {anchor: anchor, el: sym, before: before};
+            return true;
+        },
+
+        /**
+         * A click on an element of the tray. With a hydrogen picked, the hydrogen becomes that element (replaceHydrogen);
+         * with another atom picked, a new atom of that element is bonded to it (the pick stays, so more can follow).
+         * Otherwise the element is armed; pressing the armed element again keeps it armed (it used to disarm it, so the
+         * next click on an atom only picked it: owner, 2026-12-22). Escape, or a click on the empty view once there is a
+         * molecule, disarms.
          *
          * @param {string} sym Element.
          * @returns {boolean} Whether an op was sent.
@@ -497,6 +536,9 @@ export const createMolTools = (options) => {
             }
             api.setElement(sym);
             if (selected !== null && atoms.has(selected)) {
+                if (atoms.get(selected).el === 'H' && sym !== 'H') {
+                    return api.replaceHydrogen(selected, sym);
+                }
                 return api.addAtom(sym, selected, null);
             }
             api.setArmed(true);
@@ -718,6 +760,14 @@ export const createMolTools = (options) => {
                     bonds.get(x).set(y, n);
                 });
             });
+            if (replacing) {
+                const made = [...atoms.values()].find((atom) => !replacing.before.has(atom.id) && atom.el === replacing.el
+                    && (replacing.anchor === null || bondOrder(atom.id, replacing.anchor) > 0));
+                if (made) {
+                    selected = made.id;
+                    replacing = null;
+                }
+            }
             if (selected !== null && !atoms.has(selected)) {
                 selected = null;
             }

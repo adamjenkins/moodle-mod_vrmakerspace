@@ -1855,9 +1855,21 @@ export const createXrStudio = (options = {}) => {
             case 'method':
                 applyMethod(name, true);
                 return true;
-            case 'element':
-                mol.setElement(name);
+            case 'element': {
+                // With a hydrogen gripped, the palette turns it into this element (mod_vrmakerspace/moltools-lazy).
+                const picked = molselected !== null && typeof mol.atom === 'function' ? mol.atom(molselected) : null;
+                if (picked && picked.el === 'H' && name !== 'H' && typeof mol.replaceHydrogen === 'function') {
+                    stopModel();
+                    if (typeof mol.select === 'function' && mol.selected !== molselected) {
+                        mol.select(molselected);
+                    }
+                    mol.setElement(name);
+                    mol.replaceHydrogen(molselected, name);
+                } else {
+                    mol.setElement(name);
+                }
                 return true;
+            }
             case 'bond':
                 mol.setOrder(Number(name));
                 return true;
