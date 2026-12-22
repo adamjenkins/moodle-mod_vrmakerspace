@@ -497,7 +497,8 @@ export const attach = (options) => {
             const hit = pointer ? pickAt(pointer.x, pointer.y) : null;
             const atom = hit && hit.kind === 'atom' ? mol.atom(hit.id) : null;
             hover = atom ? atom.p : null;
-            canvas.style.cursor = hit ? 'pointer' : (mol.armed ? 'copy' : '');
+            const idle = mol.armed ? 'copy' : '';
+            canvas.style.cursor = hit ? 'pointer' : idle;
         },
 
         /**

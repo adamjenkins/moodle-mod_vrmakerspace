@@ -775,6 +775,100 @@ export const createPalette = (THREE, options = {}) => {
     };
 
     /**
+     * Draw the rounded background of a control.
+     *
+     * @param {CanvasRenderingContext2D} ctx Canvas context.
+     * @param {Object} a The control's area.
+     * @param {string} fill Fill colour.
+     */
+    const drawBack = (ctx, a, fill) => {
+        ctx.fillStyle = fill;
+        roundRect(ctx, a.x, a.y, a.w, a.h, 18);
+        ctx.fill();
+    };
+
+    /**
+     * Draw a control that is one of a set of choices: a tool, a method, an element and so on.
+     *
+     * @param {CanvasRenderingContext2D} ctx Canvas context.
+     * @param {Object} a The control's area.
+     * @param {boolean} hovered Whether it is pointed at.
+     */
+    const drawChoice = (ctx, a, hovered) => {
+        let fill = hovered ? COLOURS.hover : COLOURS.button;
+        if (choiceSelected(a, state)) {
+            fill = a.region === 'oneshot' ? COLOURS.exit : COLOURS.selected;
+        }
+        drawBack(ctx, a, fill);
+        if (a.region === 'tool') {
+            fitText(ctx, text('tool_' + a.tool), a, 40, COLOURS.text, 'center');
+        } else if (a.region === 'element') {
+            drawElement(ctx, a);
+        } else {
+            fitText(ctx, modelText(choiceKey(a)), a, 34, COLOURS.text, 'center');
+        }
+    };
+
+    /**
+     * Draw the size or the strength slider.
+     *
+     * @param {CanvasRenderingContext2D} ctx Canvas context.
+     * @param {Object} a The slider's area.
+     * @param {boolean} hovered Whether it is pointed at.
+     */
+    const drawSlider = (ctx, a, hovered) => {
+        const value = a.region === 'size' ?
+            (state.size - SIZE_MIN) / (SIZE_MAX - SIZE_MIN) : state.strength;
+        const share = Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
+        drawBack(ctx, a, hovered ? COLOURS.hover : COLOURS.bar);
+        if (share > 0) {
+            ctx.fillStyle = COLOURS.fill;
+            roundRect(ctx, a.x, a.y, Math.max(36, a.w * share), a.h, 18);
+            ctx.fill();
+        }
+        // The handle.
+        ctx.fillStyle = COLOURS.text;
+        ctx.beginPath();
+        ctx.arc(a.x + Math.max(18, Math.min(a.w - 18, a.w * share)), a.y + a.h / 2, 14, 0, Math.PI * 2);
+        ctx.fill();
+    };
+
+    /**
+     * Draw a command button, such as Undo or Exit VR.
+     *
+     * @param {CanvasRenderingContext2D} ctx Canvas context.
+     * @param {Object} a The button's area.
+     * @param {boolean} hovered Whether it is pointed at.
+     */
+    const drawButton = (ctx, a, hovered) => {
+        const enabled = buttonEnabled(a.region, state);
+        drawBack(ctx, a, buttonFill(a.region, state, enabled, hovered));
+        const words = a.region === 'molfill' || a.region === 'moldelete' ? modelText(a.region) :
+            text(a.region === 'exit' ? 'exitvr' : a.region);
+        fitText(ctx, words, a, 42, enabled ? COLOURS.text : COLOURS.muted, 'center');
+    };
+
+    /**
+     * Draw one control.
+     *
+     * @param {CanvasRenderingContext2D} ctx Canvas context.
+     * @param {Object} a The control's area.
+     */
+    const drawArea = (ctx, a) => {
+        const hovered = state.hover === a.key;
+        if (isChoice(a.region)) {
+            drawChoice(ctx, a, hovered);
+        } else if (a.region === 'segdown' || a.region === 'segup') {
+            drawBack(ctx, a, hovered ? COLOURS.hover : COLOURS.button);
+            fitText(ctx, a.region === 'segdown' ? '\u2212' : '+', a, 44, COLOURS.text, 'center');
+        } else if (a.region === 'size' || a.region === 'strength') {
+            drawSlider(ctx, a, hovered);
+        } else {
+            drawButton(ctx, a, hovered);
+        }
+    };
+
+    /**
      * Redraw the board from the state.
      *
      * @returns {undefined}
@@ -788,55 +882,7 @@ export const createPalette = (THREE, options = {}) => {
         ctx.fillStyle = COLOURS.board;
         roundRect(ctx, 0, 0, CANVAS_WIDTH, plan.height, 28);
         ctx.fill();
-        plan.areas.forEach((a) => {
-            const hovered = state.hover === a.key;
-            if (isChoice(a.region)) {
-                let fill = hovered ? COLOURS.hover : COLOURS.button;
-                if (choiceSelected(a, state)) {
-                    fill = a.region === 'oneshot' ? COLOURS.exit : COLOURS.selected;
-                }
-                ctx.fillStyle = fill;
-                roundRect(ctx, a.x, a.y, a.w, a.h, 18);
-                ctx.fill();
-                if (a.region === 'tool') {
-                    fitText(ctx, text('tool_' + a.tool), a, 40, COLOURS.text, 'center');
-                } else if (a.region === 'element') {
-                    drawElement(ctx, a);
-                } else {
-                    fitText(ctx, modelText(choiceKey(a)), a, 34, COLOURS.text, 'center');
-                }
-            } else if (a.region === 'segdown' || a.region === 'segup') {
-                ctx.fillStyle = hovered ? COLOURS.hover : COLOURS.button;
-                roundRect(ctx, a.x, a.y, a.w, a.h, 18);
-                ctx.fill();
-                fitText(ctx, a.region === 'segdown' ? '\u2212' : '+', a, 44, COLOURS.text, 'center');
-            } else if (a.region === 'size' || a.region === 'strength') {
-                const value = a.region === 'size' ?
-                    (state.size - SIZE_MIN) / (SIZE_MAX - SIZE_MIN) : state.strength;
-                const share = Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
-                ctx.fillStyle = hovered ? COLOURS.hover : COLOURS.bar;
-                roundRect(ctx, a.x, a.y, a.w, a.h, 18);
-                ctx.fill();
-                if (share > 0) {
-                    ctx.fillStyle = COLOURS.fill;
-                    roundRect(ctx, a.x, a.y, Math.max(36, a.w * share), a.h, 18);
-                    ctx.fill();
-                }
-                // The handle.
-                ctx.fillStyle = COLOURS.text;
-                ctx.beginPath();
-                ctx.arc(a.x + Math.max(18, Math.min(a.w - 18, a.w * share)), a.y + a.h / 2, 14, 0, Math.PI * 2);
-                ctx.fill();
-            } else {
-                const enabled = buttonEnabled(a.region, state);
-                ctx.fillStyle = buttonFill(a.region, state, enabled, hovered);
-                roundRect(ctx, a.x, a.y, a.w, a.h, 18);
-                ctx.fill();
-                const words = a.region === 'molfill' || a.region === 'moldelete' ? modelText(a.region) :
-                    text(a.region === 'exit' ? 'exitvr' : a.region);
-                fitText(ctx, words, a, 42, enabled ? COLOURS.text : COLOURS.muted, 'center');
-            }
-        });
+        plan.areas.forEach((a) => drawArea(ctx, a));
         if (plan.kind === 'molecule') {
             drawMoleculeTexts(ctx);
         } else if (plan.model) {

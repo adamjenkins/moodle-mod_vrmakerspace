@@ -116,7 +116,8 @@ export const hillFormula = (counts) => {
             order.push('H');
         }
     }
-    rest.filter((el) => !order.includes(el)).sort((a, b) => (a < b ? -1 : (a > b ? 1 : 0))).forEach((el) => order.push(el));
+    // The default sort is by code unit, which is alphabetical for element symbols.
+    rest.filter((el) => !order.includes(el)).sort().forEach((el) => order.push(el));
     return order.map(term).join('');
 };
 

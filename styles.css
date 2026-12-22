@@ -1722,7 +1722,7 @@
 .mod_vrmakerspace-studio.mod_vrmakerspace-method-molecule .mod_vrmakerspace-hint,
 .mod_vrmakerspace-studio.mod_vrmakerspace-method-molecule .mod_vrmakerspace-legend-sculpt,
 .mod_vrmakerspace-studio.mod_vrmakerspace-method-molecule .mod_vrmakerspace-legend-model {
-    display: none !important;
+    display: none;
 }
 
 /* The export menu's flat base option is a little wider than the menu's buttons. */

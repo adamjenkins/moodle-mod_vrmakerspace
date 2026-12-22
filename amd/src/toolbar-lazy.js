@@ -473,6 +473,42 @@ export const createToolbar = (root, options) => {
     }
 
     /**
+     * Show the task for new molecule data: the target, what is built so far and what is still missing.
+     *
+     * @param {string} formula The formula built so far, '' for none.
+     * @param {Object} status The target's status (targetStatus), with a target.
+     * @returns {HTMLElement[]} The elements a formula was drawn in.
+     */
+    const showTask = (formula, status) => {
+        const drawn = [];
+        if (moltasktarget) {
+            fillNodes(moltasktarget, strings.moltask, formulaNode(status.target, null, chemjax));
+            drawn.push(moltasktarget);
+        }
+        if (moltaskstate) {
+            if (formula === '') {
+                moltaskstate.textContent = '';
+            } else {
+                fillNodes(moltaskstate, status.match ? strings.moltask_done : strings.moltask_notyet,
+                    formulaNode(formula, null, chemjax));
+                drawn.push(moltaskstate);
+            }
+            moltaskstate.classList.toggle('mod_vrmakerspace-moldone', status.match);
+        }
+        if (moltaskhint) {
+            const hints = [];
+            if (status.components > 1) {
+                hints.push(String(strings.moltask_parts || '').split('{$a}').join(String(status.components)));
+            }
+            if (status.free > 0) {
+                hints.push(String(strings.molfree || '').split('{$a}').join(String(status.free)));
+            }
+            moltaskhint.textContent = status.match ? '' : hints.join(' ');
+        }
+        return drawn;
+    };
+
+    /**
      * Show the formula and the task for new molecule data.
      *
      * @param {Object|null} data The engine's molecule data.
@@ -496,29 +532,8 @@ export const createToolbar = (root, options) => {
             }
         }
         show(moltask, !!status.target);
-        if (status.target && moltasktarget) {
-            fillNodes(moltasktarget, strings.moltask, formulaNode(status.target, null, chemjax));
-            drawn.push(moltasktarget);
-        }
-        if (status.target && moltaskstate) {
-            if (formula === '') {
-                moltaskstate.textContent = '';
-            } else {
-                fillNodes(moltaskstate, status.match ? strings.moltask_done : strings.moltask_notyet,
-                    formulaNode(formula, null, chemjax));
-                drawn.push(moltaskstate);
-            }
-            moltaskstate.classList.toggle('mod_vrmakerspace-moldone', status.match);
-        }
-        if (status.target && moltaskhint) {
-            const hints = [];
-            if (status.components > 1) {
-                hints.push(String(strings.moltask_parts || '').split('{$a}').join(String(status.components)));
-            }
-            if (status.free > 0) {
-                hints.push(String(strings.molfree || '').split('{$a}').join(String(status.free)));
-            }
-            moltaskhint.textContent = status.match ? '' : hints.join(' ');
+        if (status.target) {
+            drawn.push(...showTask(formula, status));
         }
         if (chemjax && drawn.length) {
             try {

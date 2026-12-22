@@ -2383,9 +2383,26 @@ export const createXrStudio = (options = {}) => {
     };
 
     /**
-     * The words on the label: the method, and when modelling the action and what it picks. Words are only put
-     * together when something they name has changed.
+     * The words on the label: the method, and with molecules the element and the bond, or when modelling the action and
+     * what it picks.
+     *
+     * @returns {string}
      */
+    const labelWords = () => {
+        const words = [strings['method_' + method] || ''];
+        if (method === 'molecule') {
+            words.push(strings['molelement_' + shownelement.toLowerCase()] || '');
+            words.push(strings['molbond_' + shownorder] || '');
+        } else if (method === 'model') {
+            words.push(looparmed ? strings.selectloop || '' : strings['action_' + shownaction] || '');
+            if (shownaction === 'select' && !looparmed) {
+                words.push(strings[MODE_KEYS[shownmode]] || '');
+            }
+        }
+        return words.filter((word) => word !== '').join(' \u00b7 ');
+    };
+
+    /** Refresh the label. Its words are only put together when something they name has changed. */
     const refreshLabel = () => {
         const action = model ? String(model.action) : '';
         const mode = model ? String(model.selectMode) : '';
@@ -2402,17 +2419,7 @@ export const createXrStudio = (options = {}) => {
         shownmessage = message;
         shownelement = element;
         shownorder = order;
-        const words = [strings['method_' + method] || ''];
-        if (method === 'molecule') {
-            words.push(strings['molelement_' + element.toLowerCase()] || '');
-            words.push(strings['molbond_' + order] || '');
-        } else if (method === 'model') {
-            words.push(looparmed ? strings.selectloop || '' : strings['action_' + action] || '');
-            if (action === 'select' && !looparmed) {
-                words.push(strings[MODE_KEYS[mode]] || '');
-            }
-        }
-        label.setLines(words.filter((word) => word !== '').join(' \u00b7 '), message);
+        label.setLines(labelWords(), message);
     };
 
     /**
