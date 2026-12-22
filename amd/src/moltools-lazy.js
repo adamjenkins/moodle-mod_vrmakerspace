@@ -512,11 +512,12 @@ export const createMolTools = (options) => {
             const anchor = neighbours.length ? neighbours[0] : null;
             const add = anchor === null ? {k: 'qadd', sh: sym, ids: [], p: cleanPoint(atom.p) || [0, 0, 0]}
                 : {k: 'qadd', sh: sym, ids: [anchor], n: 1};
-            const before = new Set(atoms.keys());
+            // Set before sending: data that comes back during the send (an engine that answers at once) finds it.
+            replacing = {anchor: anchor, el: sym, before: new Set(atoms.keys())};
             if (!sendOps([{k: 'qdel', ids: [h]}, add])) {
+                replacing = null;
                 return false;
             }
-            replacing = {anchor: anchor, el: sym, before: before};
             return true;
         },
 
