@@ -607,6 +607,8 @@ export const createGuide = (root, options) => {
             }
             refreshTip();
             refreshCue();
+            // An open help shows another method's keys now, once the tool bar has switched them.
+            window.setTimeout(refreshScrollHints, 50);
         },
 
         /** The person changed the piece. */

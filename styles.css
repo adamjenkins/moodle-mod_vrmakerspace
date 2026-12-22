@@ -163,11 +163,6 @@
     max-height: none;
 }
 
-.mod_vrmakerspace-studio:fullscreen .mod_vrmakerspace-help,
-.mod_vrmakerspace-studio.mod_vrmakerspace-fullscreen .mod_vrmakerspace-help {
-    display: none;
-}
-
 /* First-use help (mod_vrmakerspace/guide). */
 
 /* Basic tools: the advanced ones hide until More tools, except one in use. */
@@ -1163,7 +1158,10 @@
     bottom: 4rem;
     width: min(48rem, calc(100% - 1.5rem)); /* stylelint-disable-line csstree/validator */
     max-width: none;
-    max-height: calc(100% - 9rem);
+    /* As tall as the room between the bar, however many rows it has, and the pictures; it scrolls. With little room (a
+       low window, or More open) it takes three fifths of the view and goes over the bar. */
+    max-height: max(60%, calc(100% - var(--mod-vrmakerspace-barheight, 3.75rem) - 5.25rem));
+    z-index: 4;
 }
 
 /* While the help is open, the tip steps aside. */
@@ -1192,6 +1190,11 @@
 .mod_vrmakerspace-studio .mod_vrmakerspace-helpgrid > [data-region="sculpthelp"],
 .mod_vrmakerspace-studio .mod_vrmakerspace-helpgrid > [data-region="modelhelp"] {
     grid-column: span 2;
+}
+
+/* The molecule help is running text: the whole width, not one narrow column. */
+.mod_vrmakerspace-studio .mod_vrmakerspace-helpgrid > [data-region="molhelp"] {
+    grid-column: 1 / -1;
 }
 
 .mod_vrmakerspace-studio .mod_vrmakerspace-helptable {
@@ -1279,11 +1282,12 @@
         left: 0.5rem;
     }
 
-    .mod_vrmakerspace-studio.mod_vrmakerspace-docked .mod_vrmakerspace-helppanel {
-        top: calc(var(--mod-vrmakerspace-barheight, 3.75rem) + 4.25rem);
+    /* The studio's class twice, as in the rule for every width above, which would win otherwise. */
+    .mod_vrmakerspace-studio.mod_vrmakerspace-studio.mod_vrmakerspace-docked .mod_vrmakerspace-helppanel {
+        top: min(40%, calc(var(--mod-vrmakerspace-barheight, 3.75rem) + 4.25rem));
         bottom: auto;
         left: 0.5rem;
-        max-height: calc(100% - var(--mod-vrmakerspace-barheight, 3.75rem) - 5.25rem);
+        max-height: max(calc(60% - 0.5rem), calc(100% - var(--mod-vrmakerspace-barheight, 3.75rem) - 4.75rem));
     }
 
     /* The More sheet: an even grid of tiles, four to a row across the whole width, each group's name above it, Add
@@ -1341,7 +1345,7 @@
         overflow-wrap: anywhere;
     }
 
-    .mod_vrmakerspace-studio.mod_vrmakerspace-docked .mod_vrmakerspace-helppanel {
+    .mod_vrmakerspace-studio.mod_vrmakerspace-studio.mod_vrmakerspace-docked .mod_vrmakerspace-helppanel {
         width: calc(100% - 1rem);
     }
 }
