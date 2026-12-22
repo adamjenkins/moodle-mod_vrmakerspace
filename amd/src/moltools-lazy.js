@@ -199,7 +199,8 @@ export const targetStatus = (data, target) => {
  *     onRefused gets the reason of a local refusal ('valence', 'molfull'), whose string is meshrefused_<reason>.
  *     onChange (optional) is called when the element, order, armed state, selection or data changes. log and now are
  *     optional: where errors go, and the clock in ms.
- * @returns {Object} {element, setElement, order, setOrder, armed, setArmed, selected, select, addAtom, bond, cycleBond,
+ * @returns {Object} {element, setElement, order, setOrder, armed, setArmed, selected, select, pressElement, clickAtom,
+ *     pick, join, addAtom, bond, cycleBond,
  *     remove, fill, update, data, atom, bondOrder, count, dispose}
  */
 export const createMolTools = (options) => {
@@ -309,6 +310,35 @@ export const createMolTools = (options) => {
         const s = tools.allocStroke();
         if (!submit(Object.assign({}, op, {s: s}))) {
             return false;
+        }
+        submit({k: 'end', s: s});
+        tools.recordStroke(s);
+        return true;
+    };
+
+    /**
+     * The hydrogens singly bonded to an atom, other than one atom, the highest ids first.
+     *
+     * @param {number} id Atom id.
+     * @param {number} other The atom left out.
+     * @returns {number[]}
+     */
+    const hydrogensOf = (id, other) => [...(bonds.get(id) || new Map()).keys()]
+        .filter((n) => n !== other && atoms.has(n) && atoms.get(n).el === 'H' && bondOrder(id, n) === 1)
+        .sort((p, q) => q - p);
+
+    /**
+     * Send several ops as one stroke: each op, the end, and the stroke on the undo stack.
+     *
+     * @param {Object[]} ops The ops, without their stroke id.
+     * @returns {boolean} Whether they were taken.
+     */
+    const sendOps = (ops) => {
+        const s = tools.allocStroke();
+        for (const op of ops) {
+            if (!submit(Object.assign({}, op, {s: s}))) {
+                return false;
+            }
         }
         submit({k: 'end', s: s});
         tools.recordStroke(s);
@@ -450,6 +480,87 @@ export const createMolTools = (options) => {
                 selected = value;
                 changed();
             }
+        },
+
+        /**
+         * A click on an element of the tray. With an atom picked, a new atom of that element is bonded to it (the pick
+         * stays, so more can follow). Otherwise the element is armed; pressing the armed element again keeps it armed
+         * (it used to disarm it, so the next click on an atom only picked it: owner, 2026-12-22). Escape, or a click on
+         * the empty view once there is a molecule, disarms.
+         *
+         * @param {string} sym Element.
+         * @returns {boolean} Whether an op was sent.
+         */
+        pressElement: (sym) => {
+            if (!ELEMENTS.includes(sym)) {
+                return false;
+            }
+            api.setElement(sym);
+            if (selected !== null && atoms.has(selected)) {
+                return api.addAtom(sym, selected, null);
+            }
+            api.setArmed(true);
+            return false;
+        },
+
+        /**
+         * A click or tap on an atom in the 3D view: with an element armed, a new atom bonded to it; otherwise a pick.
+         *
+         * @param {number} id Atom id.
+         * @returns {boolean} Whether an op was sent.
+         */
+        clickAtom: (id) => (armed ? api.addAtom(element, id, null) : api.pick(id)),
+
+        /**
+         * Pick an atom (the desktop click without an element armed, the VR grip). With another atom picked that it is
+         * not bonded to, the two are joined and the pick lets go; the same atom again lets go; else the pick moves.
+         *
+         * @param {number} id Atom id.
+         * @returns {boolean} Whether an op was sent.
+         */
+        pick: (id) => {
+            const value = Number(id);
+            if (selected !== null && selected !== value && atoms.has(selected) && atoms.has(value)
+                    && bondOrder(selected, value) === 0) {
+                const other = selected;
+                api.select(null);
+                return api.join(other, value);
+            }
+            api.select(selected === value ? null : value);
+            return false;
+        },
+
+        /**
+         * Join two atoms with a bond of the chosen order. An atom without room for it gives up as many of its
+         * hydrogens as it must (the highest ids first), in the same stroke; with too few, the join is refused.
+         * The engine lays the joined piece out again from its smallest atom, so the bond gets its length and angle.
+         *
+         * @param {number} a Atom id.
+         * @param {number} b Atom id.
+         * @returns {boolean} Whether it was sent.
+         */
+        join: (a, b) => {
+            const x = Number(a);
+            const y = Number(b);
+            if (x === y || !atoms.has(x) || !atoms.has(y) || bondOrder(x, y) !== 0) {
+                return false;
+            }
+            const drop = [];
+            for (const [id, other] of [[x, y], [y, x]]) {
+                const excess = used(id) + order - ELEMENT_DATA[atoms.get(id).el].max;
+                if (excess <= 0) {
+                    continue;
+                }
+                const hydrogens = hydrogensOf(id, other);
+                if (hydrogens.length < excess) {
+                    refuse('valence');
+                    return false;
+                }
+                drop.push(...hydrogens.slice(0, excess));
+            }
+            const ops = drop.length ? [{k: 'qdel', ids: drop}] : [];
+            ops.push({k: 'qbond', ids: [x, y], n: order});
+            return sendOps(ops);
         },
 
         /**

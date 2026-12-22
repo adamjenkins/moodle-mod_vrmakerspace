@@ -20,7 +20,8 @@
  *   space and it starts a free atom there.
  * - A click on a tray element arms it (the toolbar does that); then a click or tap on an atom bonds one there, and on
  *   empty space places a free one.
- * - A click on a bond makes it the next order up; a click on an atom (with nothing armed) picks it, and Delete removes
+ * - A click on a bond makes it the next order up; a click on an atom (with nothing armed) picks it, a click on an atom of
+ *   another piece then joins the two, a tray element bonds a new atom to the picked one, and Delete removes
  *   it with its bonds.
  * - Keys: H adds hydrogens, 1 2 3 choose the bond of the next atom, Delete or Backspace removes the picked atom, Esc
  *   disarms, then lets go of the pick.
@@ -194,10 +195,12 @@ export const attach = (options) => {
         const hit = pickAt(x, y);
         if (hit && hit.kind === 'bond') {
             mol.cycleBond(hit.a, hit.b);
-        } else if (hit && mol.armed) {
-            mol.addAtom(mol.element, hit.id, null);
         } else if (hit) {
-            mol.select(mol.selected === hit.id ? null : hit.id);
+            mol.clickAtom(hit.id);
+        } else if (mol.armed && mol.count() > 0) {
+            // With a molecule there, a click on the empty view stops adding: a stray click used to start a loose piece
+            // (owner, 2026-12-22). A loose piece is still a drag from the tray to an empty spot.
+            mol.setArmed(false);
         } else if (mol.armed) {
             const at = pointInSpace(x, y);
             if (at) {

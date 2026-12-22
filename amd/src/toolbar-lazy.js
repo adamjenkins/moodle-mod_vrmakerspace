@@ -274,15 +274,7 @@ export const createToolbar = (root, options) => {
 
     /** The Molecules panel's buttons: data-action -> what a click does. */
     const MOL_ACTIONS = {
-        molelement: (button) => {
-            const el = button.dataset.element;
-            if (mol.armed && mol.element === el) {
-                mol.setArmed(false);
-            } else {
-                mol.setElement(el);
-                mol.setArmed(true);
-            }
-        },
+        molelement: (button) => mol.pressElement(button.dataset.element),
         molorder: (button) => mol.setOrder(Number(button.dataset.order)),
         molfill: () => mol.fill(),
         moldelete: () => {

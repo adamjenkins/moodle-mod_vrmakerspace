@@ -193,3 +193,70 @@ test('formula helpers: Hill order, parsing, parts, ChemJax label and the task st
     assert.equal(targetStatus(Object.assign({}, done, {complete: false}), 'C2H6O').match, false);
     assert.equal(targetStatus(done, '').target, null);
 });
+
+test('C armed, C pressed again (as the owner did), then a click on a carbon bonds a new carbon to it (2026-12-22)', () => {
+    const r = rig();
+    r.mol.update(molecule([[1, 'C']], []));
+    r.mol.pressElement('C');
+    r.mol.pressElement('C');
+    assert.equal(r.mol.armed, true);
+    r.mol.clickAtom(1);
+    assert.deepEqual(r.sent, [{k: 'qadd', sh: 'C', ids: [1], n: 1, s: 1}, {k: 'end', s: 1}]);
+});
+
+test('with an atom picked, a tray element bonds a new atom to it instead of arming a loose one', () => {
+    const r = rig();
+    r.mol.update(molecule([[1, 'C']], []));
+    r.mol.clickAtom(1);
+    assert.equal(r.mol.selected, 1);
+    r.mol.pressElement('O');
+    assert.deepEqual(r.sent, [{k: 'qadd', sh: 'O', ids: [1], n: 1, s: 1}, {k: 'end', s: 1}]);
+});
+
+test('clicking an atom, then an atom of another piece, bonds the two: the owner\'s CH2-OH and CH3 (2026-12-22)', () => {
+    const r = rig();
+    // CH2-OH: C1 with H2, H3 and O4 (O4-H5); CH3: C6 with H7, H8, H9. Two pieces, each carbon one bond short.
+    r.mol.update(molecule([[1, 'C'], [2, 'H'], [3, 'H'], [4, 'O'], [5, 'H'], [6, 'C'], [7, 'H'], [8, 'H'], [9, 'H']],
+        [[1, 2, 1], [1, 3, 1], [1, 4, 1], [4, 5, 1], [6, 7, 1], [6, 8, 1], [6, 9, 1]], {components: 2}));
+    r.mol.clickAtom(1);
+    r.mol.clickAtom(6);
+    assert.deepEqual(r.sent, [{k: 'qbond', ids: [1, 6], n: 1, s: 1}, {k: 'end', s: 1}]);
+    assert.deepEqual(r.stack, [1]);
+    assert.equal(r.mol.selected, null);
+    assert.deepEqual(r.refused, []);
+});
+
+test('joining two full atoms takes a hydrogen off each, in the same stroke, as a chemist would', () => {
+    const r = rig();
+    // Two methanes: C1 with H2..H5, C6 with H7..H10. Neither carbon has a free bond.
+    r.mol.update(molecule([[1, 'C'], [2, 'H'], [3, 'H'], [4, 'H'], [5, 'H'], [6, 'C'], [7, 'H'], [8, 'H'], [9, 'H'],
+        [10, 'H']], [[1, 2, 1], [1, 3, 1], [1, 4, 1], [1, 5, 1], [6, 7, 1], [6, 8, 1], [6, 9, 1], [6, 10, 1]],
+    {components: 2}));
+    r.mol.clickAtom(1);
+    r.mol.clickAtom(6);
+    assert.deepEqual(r.sent, [{k: 'qdel', ids: [5, 10], s: 1}, {k: 'qbond', ids: [1, 6], n: 1, s: 1}, {k: 'end', s: 1}]);
+    assert.deepEqual(r.stack, [1]);
+    assert.deepEqual(r.refused, []);
+});
+
+test('a join with no free bond and no hydrogen to give up is refused with the valence message, nothing sent', () => {
+    const r = rig();
+    // Two CF4: full, and no hydrogen to replace.
+    r.mol.update(molecule([[1, 'C'], [2, 'F'], [3, 'F'], [4, 'F'], [5, 'F'], [6, 'C'], [7, 'F'], [8, 'F'], [9, 'F'],
+        [10, 'F']], [[1, 2, 1], [1, 3, 1], [1, 4, 1], [1, 5, 1], [6, 7, 1], [6, 8, 1], [6, 9, 1], [6, 10, 1]],
+    {components: 2}));
+    r.mol.clickAtom(1);
+    r.mol.clickAtom(6);
+    assert.deepEqual(r.sent, []);
+    assert.deepEqual(r.refused, ['valence']);
+    assert.equal(r.mol.selected, null);
+});
+
+test('clicking an atom already bonded to the picked one only moves the pick', () => {
+    const r = rig();
+    r.mol.update(molecule([[1, 'C'], [2, 'O']], [[1, 2, 1]]));
+    r.mol.clickAtom(1);
+    r.mol.clickAtom(2);
+    assert.deepEqual(r.sent, []);
+    assert.equal(r.mol.selected, 2);
+});

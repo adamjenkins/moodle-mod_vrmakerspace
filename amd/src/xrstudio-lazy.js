@@ -1782,8 +1782,8 @@ export const createXrStudio = (options = {}) => {
     };
 
     /**
-     * The right grip while building molecules: pressed on an atom it selects the atom, on empty space it lets go of the
-     * selection.
+     * The right grip while building molecules: pressed on an atom it selects the atom (on an atom of another piece
+     * while one is selected, it joins the two), on empty space it lets go of the selection.
      *
      * @param {Object|null} gamepad Right gamepad.
      * @param {Object} entry The right input entry.
@@ -1794,7 +1794,17 @@ export const createXrStudio = (options = {}) => {
         if (squeezing && !molsqueezing && !rightinput.pointing) {
             pickclock = PICK_INTERVAL;
             molPickNow(entry);
-            selectAtom(candidate && candidate.kind === 'atom' ? candidate.id : null);
+            if (candidate && candidate.kind === 'atom' && mol && typeof mol.pick === 'function') {
+                // Grip one atom, then an atom of another piece: the two are joined (mod_vrmakerspace/moltools-lazy).
+                try {
+                    mol.pick(candidate.id);
+                } catch (error) {
+                    Log.debug(error);
+                }
+                selectAtom(mol.selected);
+            } else {
+                selectAtom(candidate && candidate.kind === 'atom' ? candidate.id : null);
+            }
             pulse(entry, 0.25, 15);
         }
         molsqueezing = squeezing;
