@@ -15,9 +15,10 @@
 
 
 /**
- * Opens the newest saved version of a piece that can be read, so that one damaged version does not lock a group out.
+ * Opening and saving the versions of a piece: one damaged version does not lock a group out, and a piece the site finds too
+ * large is tried again without what people have selected.
  *
- * @module     mod_vrmakerspace/net/openversion-lazy
+ * @module     mod_vrmakerspace/net/versions-lazy
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
@@ -48,3 +49,17 @@ export const openNewest = (state, open, before, skipped = false) => {
         return before(version).then((older) => openNewest(older, open, before, true));
     });
 };
+
+/**
+ * Save a version; when the site refuses it for its size, once more without selections: the piece matters more than what
+ * everybody has selected in it.
+ *
+ * @param {function(boolean): Promise<*>} upload Writes and sends a version, with the selections or without.
+ * @returns {Promise<*>} What the upload that went through gave.
+ */
+export const saveFitting = (upload) => upload(true).catch((error) => {
+    if (!error || error.errorcode !== 'snapshottoolarge') {
+        throw error;
+    }
+    return upload(false);
+});

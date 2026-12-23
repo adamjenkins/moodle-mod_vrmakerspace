@@ -847,10 +847,55 @@ final class session_manager_test extends \advanced_testcase {
         $gen->create_group_member(['groupid' => $hidden->id, 'userid' => $user->id]);
         $this->assertSame([], session_manager::get_user_groups($cm, (int)$user->id));
         $this->assertNull(session_manager::get_or_create_for_user($vrmakerspace, $cm, (int)$user->id));
-        $old = session_manager::get_or_create($vrmakerspace, (int)$hidden->id, 0);
-        $this->assertFalse(session_manager::is_owner($old, (int)$user->id));
+        // A piece somebody only opened, with nothing saved, is no work yet.
+        $empty = session_manager::get_or_create($vrmakerspace, (int)$hidden->id, 0);
+        $this->assertFalse(session_manager::is_owner($empty, (int)$user->id));
+        $this->assertSame([], session_manager::get_user_groups($cm, (int)$user->id));
         $open = $gen->create_group(['courseid' => $course->id]);
         $gen->create_group_member(['groupid' => $open->id, 'userid' => $user->id]);
         $this->assertSame([(int)$open->id], array_keys(session_manager::get_user_groups($cm, (int)$user->id)));
+    }
+
+    /**
+     * A group's saved piece stays its members' to open and save when the group is taken out of activities in the middle of
+     * a course; another activity, where it has saved nothing, gives it no new piece.
+     */
+    public function test_saved_piece_outlives_participation(): void {
+        $this->resetAfterTest();
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course(['summary' => '']);
+        $record = ['course' => $course->id, 'workmode' => session_manager::MODE_GROUP];
+        $vrmakerspace = $gen->create_module('vrmakerspace', $record);
+        $other = $gen->create_module('vrmakerspace', $record);
+        $context = \context_module::instance($vrmakerspace->cmid);
+        $user = $gen->create_and_enrol($course, 'student');
+        $outsider = $gen->create_and_enrol($course, 'student');
+        $group = $gen->create_group(['courseid' => $course->id]);
+        $gen->create_group_member(['groupid' => $group->id, 'userid' => $user->id]);
+        $cm = get_fast_modinfo($course)->get_cm($vrmakerspace->cmid);
+        $session = session_manager::get_or_create_for_user($vrmakerspace, $cm, (int)$user->id);
+        $data = $gen->get_plugin_generator('mod_vrmakerspace')->snapshot_data('first', 1);
+        session_manager::save_snapshot($session, $context, (int)$user->id, $data);
+
+        $group->participation = 0;
+        groups_update_group($group);
+        $this->assertSame([(int)$group->id], array_keys(session_manager::get_user_groups($cm, (int)$user->id)));
+        $again = session_manager::get_or_create_for_user($vrmakerspace, $cm, (int)$user->id, (int)$group->id);
+        $this->assertSame((int)$session->id, (int)$again->id);
+        $this->assertTrue(session_manager::can_view($again, $context, (int)$user->id));
+        $this->assertTrue(session_manager::can_make($again, $context, (int)$user->id));
+        $this->setUser($user);
+        $saved = \mod_vrmakerspace\external\save_snapshot::execute(
+            (int)$vrmakerspace->cmid,
+            (int)$again->id,
+            base64_encode($gen->get_plugin_generator('mod_vrmakerspace')->snapshot_data('second', 2)),
+            2
+        );
+        $this->assertGreaterThanOrEqual(1, $saved['version']);
+        $this->assertFalse(session_manager::can_make($again, $context, (int)$outsider->id));
+
+        $othercm = get_fast_modinfo($course)->get_cm($other->cmid);
+        $this->assertSame([], session_manager::get_user_groups($othercm, (int)$user->id));
+        $this->assertNull(session_manager::get_or_create_for_user($other, $othercm, (int)$user->id));
     }
 }

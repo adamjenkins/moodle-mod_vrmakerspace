@@ -149,14 +149,29 @@ class session_manager {
 
     /**
      * The groups a user may work in for a group-mode activity: their groups in the activity's grouping,
-     * without those that are not for activities, whose members may not know of each other.
+     * without those that are not for activities, whose members may not know of each other. A group that has saved a piece in
+     * the activity stays: its work is not taken away.
      *
      * @param \cm_info|\stdClass $cm the course module
      * @param int $userid the user
      * @return \stdClass[] group records keyed by id
      */
     public static function get_user_groups($cm, int $userid): array {
-        return groups_get_all_groups($cm->course, $userid, $cm->groupingid, 'g.*', false, true);
+        global $DB;
+        $groups = groups_get_all_groups($cm->course, $userid, $cm->groupingid);
+        $others = array_filter($groups, fn($group) => !$group->participation);
+        if (!$others) {
+            return $groups;
+        }
+        [$insql, $params] = $DB->get_in_or_equal(array_keys($others), SQL_PARAMS_NAMED);
+        $working = $DB->get_fieldset_sql(
+            "SELECT DISTINCT s.groupid
+               FROM {vrmakerspace_sessions} s
+               JOIN {vrmakerspace_snapshots} v ON v.sessionid = s.id
+              WHERE s.vrmakerspaceid = :instance AND s.groupid $insql",
+            ['instance' => $cm->instance] + $params
+        );
+        return array_filter($groups, fn($group) => $group->participation || in_array($group->id, $working));
     }
 
     /**
@@ -368,9 +383,10 @@ class session_manager {
      */
     public static function is_owner(\stdClass $session, int $userid): bool {
         if ((int)$session->groupid) {
-            // Not for a group that is not for activities (get_user_groups()), even if it has a piece from earlier.
+            // As in get_user_groups(): a group that is not for activities owns a piece only when it has saved it.
             return groups_is_member((int)$session->groupid, $userid)
-                && !empty(groups_get_group((int)$session->groupid, 'id, participation')->participation);
+                && (!empty(groups_get_group((int)$session->groupid, 'id, participation')->participation)
+                    || self::get_latest_snapshot((int)$session->id));
         }
         return (int)$session->userid === $userid;
     }

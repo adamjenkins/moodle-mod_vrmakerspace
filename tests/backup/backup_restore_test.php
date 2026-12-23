@@ -338,6 +338,12 @@ final class backup_restore_test extends \advanced_testcase {
         $header = session_manager::validate_snapshot($content);
         $this->assertSame('{"v":[],"f":[],"s":[]}', gzinflate(substr($content, 52 + $header['gridlength'])));
         $this->assertSame(strlen($content), (int)$latest->filesize);
+        // The restore's own log, which an administrator reads, names the version.
+        $a = ['piece' => (int)$newsession->id, 'version' => (int)$latest->version];
+        $line = get_string('log_meshemptied', 'vrmakerspace', $a);
+        $logged = $DB->get_records_select('backup_logs', $DB->sql_like('message', '?'), ['%' . $DB->sql_like_escape($line) . '%']);
+        $this->assertCount(1, $logged);
+        $this->assertSame(\backup::LOG_WARNING, (int)reset($logged)->loglevel);
     }
 
     /**

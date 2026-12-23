@@ -15,8 +15,8 @@
 
 
 /**
- * Page tests of opening a piece whose newest version cannot be read (amd/src/net/openversion-lazy.js), and of the writer
- * keeping within what can be read again (js/engine/polymesh.js).
+ * Page tests of opening a piece whose newest version cannot be read (amd/src/net/versions-lazy.js), of saving a piece
+ * the site refuses for its size, and of the writer keeping within what can be read again (js/engine/polymesh.js).
  *
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -24,7 +24,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {openNewest} from '../../amd/src/net/openversion-lazy.js';
+import {openNewest, saveFitting} from '../../amd/src/net/versions-lazy.js';
 import {MAX_DOC_AUTHORS, MAX_DOC_BYTES, PolyDoc, parseDoc, serializeDoc} from '../../js/engine/polymesh.js';
 
 /**
@@ -94,4 +94,43 @@ test('what the writer writes can be read again: selections are left out before t
 test('a file can be written without any selection', () => {
     const back = parseDoc(serializeDoc(crowded(3, 5), {selections: false}));
     assert.deepEqual([back.sel.size, back.verts.size], [0, 3]);
+});
+
+/**
+ * A site that refuses files over a size, as save_snapshot does.
+ *
+ * @param {PolyDoc} doc What is saved.
+ * @param {number} limit The most bytes.
+ * @param {string} code The error's code.
+ * @returns {{upload: function(boolean): Promise<object>, tries: boolean[]}} The upload, and what each try asked for.
+ */
+function site(doc, limit, code = 'snapshottoolarge') {
+    const tries = [];
+    const upload = async(selections) => {
+        tries.push(selections);
+        const bytes = serializeDoc(doc, {selections});
+        if (bytes.length > limit) {
+            throw Object.assign(new Error('refused'), {errorcode: code});
+        }
+        return parseDoc(bytes);
+    };
+    return {upload, tries};
+}
+
+test('a piece the site refuses for its size is saved a second time without selections', async() => {
+    const large = site(crowded(30, 1000), 100000);
+    const saved = await saveFitting(large.upload);
+    assert.deepEqual([saved.verts.size, saved.faces.size, saved.sel.size, large.tries], [3, 1, 0, [true, false]]);
+    const small = site(crowded(3, 10), 100000);
+    assert.equal((await saveFitting(small.upload)).sel.size, 3);
+    assert.deepEqual(small.tries, [true]);
+});
+
+test('a piece too large without selections is refused after the second try, any other refusal after the first', async() => {
+    const huge = site(crowded(30, 1000), 10);
+    await assert.rejects(saveFitting(huge.upload), {errorcode: 'snapshottoolarge'});
+    assert.deepEqual(huge.tries, [true, false]);
+    const closed = site(crowded(30, 1000), 10, 'cannotsculpt');
+    await assert.rejects(saveFitting(closed.upload), {errorcode: 'cannotsculpt'});
+    assert.deepEqual(closed.tries, [true]);
 });

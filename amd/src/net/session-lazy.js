@@ -65,7 +65,7 @@ import Ajax from 'core/ajax';
 import Log from 'core/log';
 import {getStrings} from 'core/str';
 import {encode, decode} from 'vrroomruntime_builtin/live/codec';
-import {openNewest} from 'mod_vrmakerspace/net/openversion-lazy';
+import {openNewest, saveFitting} from 'mod_vrmakerspace/net/versions-lazy';
 import {FAILURE_STRING_KEYS, failure, failureText, shownFailure} from 'mod_vrmakerspace/failures-lazy';
 import {Emitter} from 'mod_vrmakerspace/net/emitter-lazy';
 import {createPairTransport} from 'mod_vrmakerspace/net/pairtransport-lazy';
@@ -1237,7 +1237,7 @@ class Session extends Emitter {
         this.emit('saving', {});
         let result;
         try {
-            const upload = async(selections) => {
+            result = await saveFitting(async(selections) => {
                 const serialized = await this.engine.serialize(epoch, selections);
                 const bytes = toBytes(serialized && serialized.bytes);
                 const engineseq = Number(serialized && serialized.seq);
@@ -1252,13 +1252,6 @@ class Session extends Emitter {
                 });
                 this.lastsavedseq = Math.max(this.lastsavedseq, roomseq);
                 return saved;
-            };
-            result = await upload(true).catch((error) => {
-                if (toError(error).errorcode !== 'snapshottoolarge') {
-                    throw error;
-                }
-                // Too large for this site: the piece matters more than what everybody has selected in it.
-                return upload(false);
             });
         } catch (error) {
             const failed = toError(error);
