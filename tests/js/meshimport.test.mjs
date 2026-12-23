@@ -291,12 +291,12 @@ test('a mesh with a missing face still gives a solid inside', () => {
 });
 
 test('bad files and missing uploads are refused', async() => {
-    assert.throws(() => parseModel(new Uint8Array(10), 'stl'), /not an STL file/);
-    assert.throws(() => parseModel(new TextEncoder().encode('# empty'), 'obj'), /no triangles/);
-    assert.throws(() => parseModel(new TextEncoder().encode('v 0 0 0\nf 1 2 3'), 'obj'), /bad vertex/);
-    assert.throws(() => parseModel(glbFile(box(1, 1, 1), {}, ['KHR_draco_mesh_compression']), 'glb'), /not supported/);
-    assert.throws(() => parseModel(new Uint8Array(40), 'glb'), /not a glTF/);
-    assert.throws(() => parseModel(new Uint8Array(10), '3ds'), /unknown model format/);
-    assert.throws(() => fillUpload(grid(), objFile([[[0, 0, 0], [0, 0, 0], [0, 0, 0]]]), 'obj'), /flat or empty/);
-    await assert.rejects(Engine.create({model: 'upload'}), /uploaded model is missing/);
+    assert.throws(() => parseModel(new Uint8Array(10), 'stl'), /^Error: modelbad:stl$/);
+    assert.throws(() => parseModel(new TextEncoder().encode('# empty'), 'obj'), /^Error: modelempty:notriangles$/);
+    assert.throws(() => parseModel(new TextEncoder().encode('v 0 0 0\nf 1 2 3'), 'obj'), /^Error: modelbad:objvertex$/);
+    assert.throws(() => parseModel(glbFile(box(1, 1, 1), {}, ['KHR_draco_mesh_compression']), 'glb'), /^Error: modelunsupported:KHR_draco_mesh_compression$/);
+    assert.throws(() => parseModel(new Uint8Array(40), 'glb'), /^Error: modelbad:glb$/);
+    assert.throws(() => parseModel(new Uint8Array(10), '3ds'), /^Error: modelbad:format:3ds$/);
+    assert.throws(() => fillUpload(grid(), objFile([[[0, 0, 0], [0, 0, 0], [0, 0, 0]]]), 'obj'), /^Error: modelempty:flat$/);
+    await assert.rejects(Engine.create({model: 'upload'}), /^Error: modelbad:missing$/);
 });

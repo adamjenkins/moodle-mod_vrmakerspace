@@ -121,7 +121,7 @@ function hash10(author) {
  */
 export function elementId(author, opIndex, n) {
     if (!(n >= 0 && n < MAX_OP_ELEMENTS) || !(opIndex >= 0 && opIndex <= MAX_OP_INDEX)) {
-        throw new RangeError('elementId out of range');
+        throw new RangeError('badelementid');
     }
     return hash10(author) * AUTHOR_FACTOR + opIndex * OP_FACTOR + n;
 }
@@ -1158,7 +1158,7 @@ export function serializeDoc(doc) {
  * @returns {Error} The error to throw.
  */
 function invalid(why) {
-    return new Error('snapshotinvalid: mesh: ' + why);
+    return new Error('snapshotinvalid:mesh:' + why);
 }
 
 /**
@@ -1179,7 +1179,7 @@ function isId(v) {
  *
  * @param {Uint8Array|ArrayBuffer} bytes The output of serializeDoc.
  * @returns {PolyDoc} The document; serializing it gives the same bytes.
- * @throws {Error} 'snapshotinvalid: …' when anything is wrong.
+ * @throws {Error} 'snapshotinvalid:…' when anything is wrong.
  */
 export function parseDoc(bytes) {
     let data = bytes;
@@ -1187,50 +1187,50 @@ export function parseDoc(bytes) {
         data = new Uint8Array(data);
     }
     if (!(data instanceof Uint8Array)) {
-        throw invalid('not binary data');
+        throw invalid('notbinarydata');
     }
     if (data.length > MAX_DOC_BYTES) {
-        throw invalid('too large');
+        throw invalid('toolarge');
     }
     let root;
     try {
         root = JSON.parse(new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(data));
     } catch {
-        throw invalid('not JSON');
+        throw invalid('notjson');
     }
     if (root === null || typeof root !== 'object' || Array.isArray(root)
             || Object.keys(root).length !== (root.q === undefined ? 3 : 4)
             || !Array.isArray(root.v) || !Array.isArray(root.f) || !Array.isArray(root.s)) {
-        throw invalid('bad structure');
+        throw invalid('badstructure');
     }
     if (root.v.length > MAX_VERTS || root.f.length > MAX_FACES || root.s.length > MAX_DOC_AUTHORS) {
-        throw invalid('over the limits');
+        throw invalid('overthelimits');
     }
 
     const doc = new PolyDoc();
     for (const row of root.v) {
         if (!Array.isArray(row) || row.length !== 4 || !isId(row[0]) || doc.verts.has(row[0])) {
-            throw invalid('bad vertex');
+            throw invalid('badvertex');
         }
         for (let a = 1; a < 4; a++) {
             const c = row[a];
             if (!Number.isFinite(c) || Math.abs(c) > MAX_COORD_MESH || R5(c) !== c) {
-                throw invalid('bad coordinate');
+                throw invalid('badcoordinate');
             }
         }
         doc.addVert(row[0], [row[1], row[2], row[3]]);
     }
     for (const row of root.f) {
         if (!Array.isArray(row) || row.length !== 2 || !isId(row[0]) || doc.faces.has(row[0]) || !Array.isArray(row[1])) {
-            throw invalid('bad face');
+            throw invalid('badface');
         }
         const list = row[1];
         if (list.length < 3 || list.length > MAX_FACE_SIZE || new Set(list).size !== list.length) {
-            throw invalid('bad face size');
+            throw invalid('badfacesize');
         }
         for (const id of list) {
             if (!isId(id) || !doc.verts.has(id)) {
-                throw invalid('bad face vertex');
+                throw invalid('badfacevertex');
             }
         }
         doc.addFace(row[0], list);
@@ -1238,14 +1238,14 @@ export function parseDoc(bytes) {
     for (const row of root.s) {
         if (!Array.isArray(row) || row.length !== 3 || typeof row[0] !== 'string' || !AUTHOR_PATTERN.test(row[0])
                 || doc.sel.has(row[0]) || !Array.isArray(row[2])) {
-            throw invalid('bad selection');
+            throw invalid('badselection');
         }
         if ((row[1] !== 'v' && row[1] !== 'e' && row[1] !== 'f') || (row[1] === 'e' && row[2].length % 2)) {
-            throw invalid('bad selection mode');
+            throw invalid('badselectionmode');
         }
         for (const id of row[2]) {
             if (!isId(id)) {
-                throw invalid('bad selection item');
+                throw invalid('badselectionitem');
             }
         }
         doc.sel.set(row[0], {md: row[1], items: row[2]});
@@ -1262,25 +1262,25 @@ export function parseDoc(bytes) {
  * @param {PolyDoc} doc The document.
  * @param {*} q The parsed "q" value.
  * @returns {void}
- * @throws {Error} 'snapshotinvalid: …' when anything is wrong.
+ * @throws {Error} 'snapshotinvalid:…' when anything is wrong.
  */
 function parseMolecule(doc, q) {
     if (q === null || typeof q !== 'object' || Array.isArray(q) || Object.keys(q).length !== 2
             || !Array.isArray(q.a) || !Array.isArray(q.b)) {
-        throw invalid('bad molecule');
+        throw invalid('badmolecule');
     }
     if (q.a.length < 1 || q.a.length > MAX_ATOMS || q.b.length > MAX_ATOMS * 3) {
-        throw invalid('molecule over the limits');
+        throw invalid('moleculeoverthelimits');
     }
     for (const row of q.a) {
         if (!Array.isArray(row) || row.length !== 5 || !isId(row[0]) || doc.atoms.has(row[0])
                 || typeof row[1] !== 'string' || ELEMENTS.indexOf(row[1]) === -1) {
-            throw invalid('bad atom');
+            throw invalid('badatom');
         }
         for (let a = 2; a < 5; a++) {
             const c = row[a];
             if (!Number.isFinite(c) || Math.abs(c) > MAX_COORD_MESH || R5(c) !== c) {
-                throw invalid('bad atom coordinate');
+                throw invalid('badatomcoordinate');
             }
         }
         doc.addAtom(row[0], row[1], [row[2], row[3], row[4]]);
@@ -1290,12 +1290,12 @@ function parseMolecule(doc, q) {
         if (!Array.isArray(row) || row.length !== 3 || !isId(row[0]) || !isId(row[1]) || row[0] >= row[1]
                 || !doc.atoms.has(row[0]) || !doc.atoms.has(row[1]) || doc.bonds.has(edgeKey(row[0], row[1]))
                 || !Number.isInteger(row[2]) || row[2] < 1 || row[2] > 3) {
-            throw invalid('bad bond');
+            throw invalid('badbond');
         }
         for (let e = 0; e < 2; e++) {
             const total = (used.get(row[e]) || 0) + row[2];
             if (total > ELEMENT_DATA[doc.atoms.get(row[e])[0]].max) {
-                throw invalid('bond over the valence');
+                throw invalid('bondoverthevalence');
             }
             used.set(row[e], total);
         }

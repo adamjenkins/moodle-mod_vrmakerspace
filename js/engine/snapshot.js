@@ -109,7 +109,7 @@ function asBytes(bytes) {
     if (bytes && ArrayBuffer.isView(bytes)) {
         return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     }
-    throw new Error('snapshotinvalid: not binary data');
+    throw new Error('snapshotinvalid:notbinarydata');
 }
 
 /**
@@ -121,40 +121,40 @@ function asBytes(bytes) {
  *     gridLength: number, meshOffset: number, meshLength: number}} Header fields; voxel and band
  *     canonicalised to 7 decimals, epoch '' for 16 zero bytes; the offsets are from the start of the
  *     file, the lengths are as stored (compressed when the file is), meshLength 0 in version 1.
- * @throws {Error} 'snapshotinvalid: …' when the header is not a valid VRSC header.
+ * @throws {Error} 'snapshotinvalid:' when the header is not a valid VRSC header.
  */
 export function header(bytes) {
     const u8 = asBytes(bytes);
     if (u8.length < HEADER_BYTES) {
-        throw new Error('snapshotinvalid: too short');
+        throw new Error('snapshotinvalid:tooshort');
     }
     if (u8[0] !== 0x56 || u8[1] !== 0x52 || u8[2] !== 0x53 || u8[3] !== 0x43) {
-        throw new Error('snapshotinvalid: bad magic');
+        throw new Error('snapshotinvalid:badmagic');
     }
     const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
     const version = dv.getUint16(4, true);
     if (version !== VERSION && version !== VERSION_CLAY) {
-        throw new Error('snapshotinvalid: unsupported version ' + version);
+        throw new Error('snapshotinvalid:version:' + version);
     }
     const flags = dv.getUint16(6, true);
     if ((flags & ~FLAG_DEFLATE) !== 0) {
-        throw new Error('snapshotinvalid: unknown flags');
+        throw new Error('snapshotinvalid:unknownflags');
     }
     const nx = dv.getUint16(8, true);
     const ny = dv.getUint16(10, true);
     const nz = dv.getUint16(12, true);
     [nx, ny, nz].forEach((n) => {
         if (n < MIN_DIM || n > MAX_DIM) {
-            throw new Error('snapshotinvalid: bad dimensions');
+            throw new Error('snapshotinvalid:baddimensions');
         }
     });
     const voxel = dv.getFloat32(16, true);
     if (!(voxel >= MIN_VOXEL * 0.999999 && voxel <= MAX_VOXEL * 1.000001)) {
-        throw new Error('snapshotinvalid: bad voxel size');
+        throw new Error('snapshotinvalid:badvoxelsize');
     }
     const band = dv.getFloat32(20, true);
     if (!(band > 0) || !Number.isFinite(band)) {
-        throw new Error('snapshotinvalid: bad band');
+        throw new Error('snapshotinvalid:badband');
     }
     const seq = dv.getUint32(24, true);
     let epoch = '';
@@ -167,28 +167,28 @@ export function header(bytes) {
     if (!zero) {
         epoch = String.fromCharCode.apply(null, Array.from(u8.subarray(28, 44)));
         if (!isEpoch(epoch)) {
-            throw new Error('snapshotinvalid: bad epoch');
+            throw new Error('snapshotinvalid:badepoch');
         }
     }
     const payloadLength = dv.getUint32(44, true);
     if (payloadLength !== u8.length - HEADER_BYTES) {
-        throw new Error('snapshotinvalid: bad payload length');
+        throw new Error('snapshotinvalid:badpayloadlength');
     }
     const compressed = (flags & FLAG_DEFLATE) !== 0;
     let gridOffset = HEADER_BYTES;
     let gridLength = payloadLength;
     if (version === VERSION) {
         if (payloadLength < GRID_LENGTH_BYTES) {
-            throw new Error('snapshotinvalid: bad payload length');
+            throw new Error('snapshotinvalid:badpayloadlength');
         }
         gridOffset = HEADER_BYTES + GRID_LENGTH_BYTES;
         gridLength = dv.getUint32(HEADER_BYTES, true);
         if (gridLength > payloadLength - GRID_LENGTH_BYTES) {
-            throw new Error('snapshotinvalid: bad grid length');
+            throw new Error('snapshotinvalid:badgridlength');
         }
     }
     if (!compressed && gridLength !== nx * ny * nz) {
-        throw new Error('snapshotinvalid: payload does not match the dimensions');
+        throw new Error('snapshotinvalid:payloadsize');
     }
     const meshOffset = gridOffset + gridLength;
     return {version, flags, compressed, nx, ny, nz, voxel: canon(voxel), band: canon(band), seq, epoch,
@@ -235,7 +235,7 @@ async function deflate(u8) {
  */
 async function inflate(u8, limit) {
     if (typeof DecompressionStream !== 'function') {
-        throw new Error('snapshotinvalid: this browser cannot decompress snapshots');
+        throw new Error('snapshotinvalid:nodecompression');
     }
     const parts = [];
     let total = 0;
@@ -252,12 +252,12 @@ async function inflate(u8, limit) {
             chunk = await reader.read();
         }
     } catch (e) {
-        throw new Error('snapshotinvalid: corrupt payload');
+        throw new Error('snapshotinvalid:corruptpayload');
     }
     if (total > limit) {
         // The stream is abandoned half way; its end no longer matters.
         reader.cancel().catch(() => null);
-        throw new Error('snapshotinvalid: a section is larger than it can be');
+        throw new Error('snapshotinvalid:sectionsize');
     }
     const out = new Uint8Array(total);
     let at = 0;
@@ -338,14 +338,14 @@ export async function writeSnapshot(grid, seq, epoch, options = {}) {
  *
  * @param {Uint8Array} bytes The section.
  * @returns {PolyDoc} The document.
- * @throws {Error} 'snapshotinvalid: …' for anything but a valid document.
+ * @throws {Error} 'snapshotinvalid:' for anything but a valid document.
  */
 function readMesh(bytes) {
     try {
         return parseDoc(bytes);
     } catch (e) {
         const message = e && e.message ? e.message : String(e);
-        throw new Error(message.indexOf('snapshotinvalid') === 0 ? message : 'snapshotinvalid: bad mesh: ' + message);
+        throw new Error(message.indexOf('snapshotinvalid') === 0 ? message : 'snapshotinvalid:mesh');
     }
 }
 
@@ -355,7 +355,7 @@ function readMesh(bytes) {
  * @param {ArrayBuffer|ArrayBufferView} bytes The file.
  * @returns {Promise<{grid: Grid, mesh: PolyDoc, seq: number, epoch: string, header: object}>} The grid, the
  *     mesh (empty for a version 1 file), the seq, the epoch ('' when none) and the parsed header.
- * @throws {Error} 'snapshotinvalid: …' for anything but a valid snapshot.
+ * @throws {Error} 'snapshotinvalid:' for anything but a valid snapshot.
  */
 export async function readSnapshot(bytes) {
     const u8 = asBytes(bytes);
@@ -366,7 +366,7 @@ export async function readSnapshot(bytes) {
         gridSection = await inflate(gridSection, count);
     }
     if (gridSection.length !== count) {
-        throw new Error('snapshotinvalid: payload does not match the dimensions');
+        throw new Error('snapshotinvalid:payloadsize');
     }
     let mesh;
     if (h.version === VERSION_CLAY) {
@@ -374,7 +374,7 @@ export async function readSnapshot(bytes) {
     } else {
         let meshSection = u8.subarray(h.meshOffset);
         if (meshSection.length > MAX_MESH_BYTES) {
-            throw new Error('snapshotinvalid: a section is larger than it can be');
+            throw new Error('snapshotinvalid:sectionsize');
         }
         if (h.compressed) {
             meshSection = await inflate(meshSection, MAX_MESH_BYTES);

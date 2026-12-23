@@ -2761,7 +2761,7 @@ export const createXrStudio = (options = {}) => {
          */
         enter() {
             if (disposed) {
-                return Promise.reject(new Error('The VR sculpting controller was disposed'));
+                return Promise.reject(new Error('disposed'));
             }
             return xr.enter('vr');
         },

@@ -51,7 +51,7 @@
  * - notice   {text}: someone joined or left
  * - saving   {}
  * - saved    {version}
- * - savefailed {message}
+ * - savefailed {message}: why, in the reader's language
  * - historyreset {}: undo records started again, here (a state was loaded) or for the whole room (an 'hz' op)
  * - meshrefused {op, reason}: the engine's event passed on: an own mesh op changed nothing. It can
  *            come again for the same op when a state load puts our unconfirmed ops back on top.
@@ -65,6 +65,7 @@ import Ajax from 'core/ajax';
 import Log from 'core/log';
 import {getStrings} from 'core/str';
 import {encode, decode} from 'vrroomruntime_builtin/live/codec';
+import {FAILURE_STRING_KEYS, failure, failureText, shownFailure} from 'mod_vrmakerspace/failures-lazy';
 import {Emitter} from 'mod_vrmakerspace/net/emitter-lazy';
 import {createPairTransport} from 'mod_vrmakerspace/net/pairtransport-lazy';
 import {createCompanionTransport} from 'mod_vrmakerspace/net/companiontransport-lazy';
@@ -139,6 +140,7 @@ const STRING_KEYS = Object.freeze([
     'status_solo', 'status_connecting', 'status_connected', 'status_waiting', 'status_reconnecting',
     'status_resyncing', 'status_full', 'status_failed', 'status_companionmissing', 'status_closed',
     'studio_readonly', 'peerjoined', 'peerleft', 'status_companionold', 'status_lost', 'status_replaced',
+    ...FAILURE_STRING_KEYS,
 ]);
 
 /** Status states → string keys. */
@@ -705,7 +707,7 @@ class Session extends Emitter {
      */
     async saveNow() {
         if (this.role === 'view' || this.closed || this.stopped) {
-            throw new Error(this.text('status_closed'));
+            throw shownFailure('closed', this.text('status_closed'));
         }
         if (this.role === 'sequencer' || (this.role === 'client' && this.synced && !this.loading)) {
             return this.save();
@@ -714,7 +716,7 @@ class Session extends Emitter {
             this.submit({k: 'save'});
             return {version: 0};
         }
-        throw new Error(this.text(STATUS_KEYS[this.status] || 'status_failed', this.statusarg));
+        throw shownFailure('notlive', this.text(STATUS_KEYS[this.status] || 'status_failed', this.statusarg));
     }
 
     /**
@@ -818,6 +820,16 @@ class Session extends Emitter {
     }
 
     /**
+     * What to tell a person about an error.
+     *
+     * @param {*} error The error.
+     * @returns {string}
+     */
+    failureText(error) {
+        return failureText(error, (key, a) => this.text(key, a));
+    }
+
+    /**
      * Change the status and tell listeners. A closed sculpture stays 'closed'.
      *
      * @param {string} state
@@ -892,16 +904,19 @@ class Session extends Emitter {
      * @returns {Promise<Uint8Array|null>} null when there is nothing at the URL.
      */
     async fetchSnapshot(url) {
-        const response = await fetch(url, {credentials: 'same-origin'});
+        const response = await fetch(url, {credentials: 'same-origin'}).catch((error) => {
+            Log.debug(error);
+            throw failure('network');
+        });
         if (!response.ok) {
             if (response.status === 404) {
                 return null;
             }
-            throw new Error('HTTP ' + response.status);
+            throw failure('http:' + response.status);
         }
         const buffer = await response.arrayBuffer();
         if (buffer.byteLength > MAX_SNAPSHOT) {
-            throw new Error('Snapshot too large');
+            throw failure('filesize');
         }
         return buffer.byteLength ? new Uint8Array(buffer) : null;
     }
@@ -933,7 +948,7 @@ class Session extends Emitter {
         if (!this.upload) {
             const bytes = await this.fetchSnapshot(this.config.modelurl);
             if (!bytes) {
-                throw new Error('The starting model could not be fetched');
+                throw failure('modelfetch');
             }
             this.upload = {bytes: bytes, format: String(this.config.modelformat || '')};
         }
@@ -1205,7 +1220,7 @@ class Session extends Emitter {
      */
     async doSave() {
         if (this.closed) {
-            throw new Error(this.text('status_closed'));
+            throw shownFailure('closed', this.text('status_closed'));
         }
         const seq = this.seq;
         const offset = this.offset;
@@ -1227,12 +1242,12 @@ class Session extends Emitter {
             });
             this.lastsavedseq = Math.max(this.lastsavedseq, roomseq);
         } catch (error) {
-            const failure = toError(error);
-            if (failure.errorcode === 'cannotsculpt') {
+            const failed = toError(error);
+            if (failed.errorcode === 'cannotsculpt') {
                 this.markClosed();
             }
-            this.emit('savefailed', {message: failure.message});
-            throw failure;
+            this.emit('savefailed', {message: this.failureText(failed)});
+            throw failed;
         }
         this.version = Number(result && result.version) || this.version;
         if (result && Number(result.status) === 1) {
@@ -1450,7 +1465,7 @@ class Session extends Emitter {
             if (error && error.reason === 'full') {
                 this.setStatus('full');
             } else {
-                this.setStatus('failed', error && error.message ? error.message : code);
+                this.setStatus('failed', this.failureText(error));
             }
         }
     }
@@ -1832,7 +1847,8 @@ class Session extends Emitter {
                 this.markClosed();
                 return;
             }
-            this.setStatus('failed', detail.errorcode === 'replaced' ? this.text('status_replaced') : detail.message);
+            this.setStatus('failed', detail.errorcode === 'replaced' ? this.text('status_replaced')
+                : this.failureText(detail));
         });
         try {
             const me = await transport.join();
@@ -1859,7 +1875,7 @@ class Session extends Emitter {
             if (error && error.errorcode === 'sessionfull') {
                 this.setStatus('full');
             } else {
-                this.setStatus('failed', error && error.message ? error.message : '');
+                this.setStatus('failed', this.failureText(error));
             }
         }
     }

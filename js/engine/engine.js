@@ -125,7 +125,7 @@ function snapshotBytes(snapshot) {
     if (snapshot instanceof ArrayBuffer || ArrayBuffer.isView(snapshot)) {
         return snapshot.byteLength > 0 ? snapshot : null;
     }
-    throw new Error('the snapshot must be an ArrayBuffer');
+    throw new Error('snapshotinvalid:notbinary');
 }
 
 /**
@@ -182,17 +182,17 @@ export class Engine {
         const model = options.model === undefined || options.model === null || options.model === '' ?
             'lump' : options.model;
         if (!Number.isInteger(dims) || dims < MIN_DIM || dims > MAX_DIM) {
-            throw new Error('bad grid dimensions');
+            throw new Error('baddimensions');
         }
         if (typeof voxel !== 'number' || !(voxel >= MIN_VOXEL && voxel <= MAX_VOXEL)) {
-            throw new Error('bad voxel size');
+            throw new Error('badvoxel');
         }
         const upload = model === 'upload' ? options.upload : null;
         if (model === 'upload' && (!upload || !upload.bytes || FORMATS.indexOf(upload.format) === -1)) {
-            throw new Error('the uploaded model is missing');
+            throw new Error('modelbad:missing');
         }
         if (!upload && !isModel(model)) {
-            throw new Error('unknown model: ' + String(model));
+            throw new Error('badmodel:' + String(model));
         }
         const grid = new Grid(dims, dims, dims, voxel, BAND_VOXELS * voxel);
         if (upload) {
@@ -1101,7 +1101,7 @@ export class Engine {
      * @param {ArrayBuffer|ArrayBufferView} bytes The VRSC file.
      * @returns {Promise<{seq: number, epoch: string}>} The loaded seq and epoch (a new random epoch when
      *     the snapshot has none).
-     * @throws {Error} 'snapshotinvalid: …' for a bad file (the engine is then unchanged).
+     * @throws {Error} 'snapshotinvalid:…' for a bad file (the engine is then unchanged).
      */
     async load(bytes) {
         const r = await readSnapshot(bytes);

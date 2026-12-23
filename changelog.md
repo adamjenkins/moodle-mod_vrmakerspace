@@ -35,6 +35,9 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Changed
 
+- The activity form's inline JavaScript is an AMD module (`amd/src/startmodel-lazy.js`), and the links and boxes put together in
+  PHP are templates (`formnote`, `indexname`, `piecelinks`, `table`); `styles.css` has the licence header. In the versions table
+  a gap replaces the dot between the two links. Thanks to Volodymyr Dovhan (volodymyrdovhan) for the report (#2).
 - **Tab on the 3D view no longer switches between Clay, Shapes and Molecules: it moves on, as everywhere else.** It was a
   trap for people without a mouse. The buttons switch, and the keyboard reaches them. If you were used to it: Shift+Tab
   to the buttons, then Enter.
@@ -46,6 +49,14 @@ All notable changes to this plugin are documented here. The format follows
   screen readers. More closes the help, which covered the buttons More brings.
 - Tutorial steps and `tutorial::model_first()` read the ways of making through `has_sculpt()`/`has_model()`, so
   *Sculpting, modelling and molecules* gets both chapters and molecules only gets neither.
+
+### Fixed
+
+- **No English sentence is left in the scripts** (`amd/src`, `js/engine`): errors carry short codes and `amd/src/failures-lazy.js`
+  turns them into strings of the language file (14 new `failure_*` strings, `studio_failedplain`). This covers what the
+  studio, the live status, saving, exporting, the quick view, the tutor and the VR button say when something fails; what Moodle's web
+  services answer is shown as before, what a browser says goes to the console only. Thanks to Volodymyr Dovhan
+  (volodymyrdovhan) for the report (#1).
 
 ## [0.2.3] - 2026-12-11
 

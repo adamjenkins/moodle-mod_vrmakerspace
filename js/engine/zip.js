@@ -94,10 +94,10 @@ function dosDateTime(date) {
  */
 export function createZip(entries, options = {}) {
     if (!Array.isArray(entries)) {
-        throw new TypeError('createZip: entries must be an array');
+        throw new TypeError('zip:entries');
     }
     if (entries.length > 0xFFFF) {
-        throw new RangeError('createZip: too many entries');
+        throw new RangeError('zip:toomany');
     }
     const encoder = new TextEncoder();
     const stamp = dosDateTime(options.date instanceof Date ? options.date : new Date());
@@ -105,16 +105,16 @@ export function createZip(entries, options = {}) {
     const files = entries.map((entry) => {
         const name = String(entry.name);
         if (name === '' || name.startsWith('/') || name.includes('\\') || seen.has(name)) {
-            throw new Error('createZip: invalid or duplicate entry name "' + name + '"');
+            throw new Error('zip:name');
         }
         seen.add(name);
         const nameBytes = encoder.encode(name);
         if (nameBytes.length > 0xFFFF) {
-            throw new RangeError('createZip: entry name too long');
+            throw new RangeError('zip:namelength');
         }
         const data = typeof entry.data === 'string' ? encoder.encode(entry.data) : entry.data;
         if (!(data instanceof Uint8Array)) {
-            throw new TypeError('createZip: entry data must be a Uint8Array or a string');
+            throw new TypeError('zip:data');
         }
         return {nameBytes, data, crc: crc32(data), offset: 0};
     });
@@ -124,7 +124,7 @@ export function createZip(entries, options = {}) {
         size += 30 + f.nameBytes.length + f.data.length + 46 + f.nameBytes.length;
     }
     if (size > 0xFFFFFFFF) {
-        throw new RangeError('createZip: archive larger than 4 GiB');
+        throw new RangeError('zip:toolarge');
     }
     const out = new Uint8Array(size);
     const dv = new DataView(out.buffer);

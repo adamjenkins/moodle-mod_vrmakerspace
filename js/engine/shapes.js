@@ -132,7 +132,7 @@ export function prepare(shape, r, text, cull) {
         case 'text':
             return textDistance(r, text, cull === undefined ? Infinity : cull);
         default:
-            throw new Error('unknown shape: ' + String(shape));
+            throw new Error('badshape:' + String(shape));
     }
 }
 

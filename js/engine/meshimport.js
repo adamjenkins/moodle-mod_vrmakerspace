@@ -87,7 +87,7 @@ class TriangleList {
      */
     add(a, b, c) {
         if (this.values.length >= MAX_TRIANGLES * 9) {
-            throw new Error('the model has more than ' + MAX_TRIANGLES + ' triangles');
+            throw new Error('modeltoobig:' + MAX_TRIANGLES);
         }
         this.values.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
     }
@@ -100,12 +100,12 @@ class TriangleList {
      */
     done() {
         if (!this.values.length) {
-            throw new Error('the model has no triangles');
+            throw new Error('modelempty:notriangles');
         }
         const out = Float64Array.from(this.values);
         for (let n = 0; n < out.length; n++) {
             if (!Number.isFinite(out[n])) {
-                throw new Error('the model has a coordinate that is not a number');
+                throw new Error('modelbad:coordinate');
             }
         }
         return out;
@@ -124,7 +124,7 @@ export function parseSTL(b) {
     const count = b.byteLength >= 84 ? view.getUint32(80, true) : -1;
     if (count >= 0 && b.byteLength === 84 + count * 50) {
         if (count > MAX_TRIANGLES) {
-            throw new Error('the model has more than ' + MAX_TRIANGLES + ' triangles');
+            throw new Error('modeltoobig:' + MAX_TRIANGLES);
         }
         for (let t = 0; t < count; t++) {
             const v = [];
@@ -138,7 +138,7 @@ export function parseSTL(b) {
     }
     const text = new TextDecoder('utf-8').decode(b);
     if (!/^\s*solid/.test(text)) {
-        throw new Error('not an STL file');
+        throw new Error('modelbad:stl');
     }
     const re = /vertex\s+(\S+)\s+(\S+)\s+(\S+)/g;
     const v = [];
@@ -174,7 +174,7 @@ export function parseOBJ(b) {
                 const n = parseInt(r.split('/')[0], 10);
                 const i = n < 0 ? vertices.length + n : n - 1;
                 if (!Number.isInteger(i) || i < 0 || i >= vertices.length) {
-                    throw new Error('the OBJ file has a face with a bad vertex');
+                    throw new Error('modelbad:objvertex');
                 }
                 return vertices[i];
             });
@@ -233,7 +233,7 @@ function nodeMatrix(node) {
 export function parseGLB(b) {
     const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
     if (b.byteLength < 20 || view.getUint32(0, true) !== 0x46546C67 || view.getUint32(4, true) !== 2) {
-        throw new Error('not a glTF 2.0 binary file');
+        throw new Error('modelbad:glb');
     }
     let json = null;
     let bin = null;
@@ -241,7 +241,7 @@ export function parseGLB(b) {
         const length = view.getUint32(o, true);
         const type = view.getUint32(o + 4, true);
         if (o + 8 + length > b.byteLength) {
-            throw new Error('the glTF file is cut short');
+            throw new Error('modelbad:glbshort');
         }
         const chunk = b.subarray(o + 8, o + 8 + length);
         if (type === 0x4E4F534A) {
@@ -252,10 +252,10 @@ export function parseGLB(b) {
         o += 8 + length;
     }
     if (!json) {
-        throw new Error('the glTF file has no JSON chunk');
+        throw new Error('modelbad:glbjson');
     }
     if (Array.isArray(json.extensionsRequired) && json.extensionsRequired.length) {
-        throw new Error('the glTF file needs ' + json.extensionsRequired.join(', ') + ', which is not supported');
+        throw new Error('modelunsupported:' + json.extensionsRequired.join(','));
     }
     const binView = bin ? new DataView(bin.buffer, bin.byteOffset, bin.byteLength) : null;
     const accessors = json.accessors || [];
@@ -264,18 +264,18 @@ export function parseGLB(b) {
     const read = (index, positions) => {
         const acc = accessors[index];
         if (!acc || acc.bufferView === undefined || acc.sparse || !binView) {
-            throw new Error('the glTF file has an accessor that cannot be read');
+            throw new Error('modelbad:glbaccessor');
         }
         const bv = views[acc.bufferView];
         if (!bv || (bv.buffer || 0) !== 0) {
-            throw new Error('the glTF file has data outside its binary chunk');
+            throw new Error('modelbad:glbdata');
         }
         const components = positions ? 3 : 1;
         const sizes = {5121: 1, 5123: 2, 5125: 4, 5126: 4};
         const size = sizes[acc.componentType];
         if (!size || (positions && (acc.componentType !== 5126 || acc.type !== 'VEC3')) ||
                 (!positions && (acc.componentType === 5126 || acc.type !== 'SCALAR'))) {
-            throw new Error('the glTF file has an accessor of an unsupported type');
+            throw new Error('modelbad:glbtype');
         }
         const stride = bv.byteStride || size * components;
         const base = (bv.byteOffset || 0) + (acc.byteOffset || 0);
@@ -284,7 +284,7 @@ export function parseGLB(b) {
             for (let c = 0; c < components; c++) {
                 const o = base + n * stride + c * size;
                 if (o + size > (bv.byteOffset || 0) + bv.byteLength) {
-                    throw new Error('the glTF file has an accessor past its data');
+                    throw new Error('modelbad:glblength');
                 }
                 out.push(size === 1 ? binView.getUint8(o) : size === 2 ? binView.getUint16(o, true) :
                     acc.componentType === 5126 ? binView.getFloat32(o, true) : binView.getUint32(o, true));
@@ -304,7 +304,7 @@ export function parseGLB(b) {
             const count = p.length / 3;
             const at = (i) => {
                 if (!(i >= 0 && i < count)) {
-                    throw new Error('the glTF file has an index past its vertices');
+                    throw new Error('modelbad:glbindex');
                 }
                 const x = p[i * 3];
                 const y = p[i * 3 + 1];
@@ -367,7 +367,7 @@ export function parseModel(bytes, format) {
     if (format === 'glb') {
         return parseGLB(b);
     }
-    throw new Error('unknown model format: ' + String(format));
+    throw new Error('modelbad:format:' + String(format));
 }
 
 /**
@@ -388,7 +388,7 @@ export function fitTriangles(tris, size) {
     }
     const extent = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
     if (!(extent > 0) || !Number.isFinite(extent)) {
-        throw new Error('the model is flat or empty');
+        throw new Error('modelempty:flat');
     }
     const scale = size / extent;
     const mid = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];

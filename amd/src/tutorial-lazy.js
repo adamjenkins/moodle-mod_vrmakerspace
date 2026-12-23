@@ -45,6 +45,7 @@ import Log from 'core/log';
 import Pending from 'core/pending';
 import Templates from 'core/templates';
 import Policy from 'core_ai/policy';
+import {failureText} from 'mod_vrmakerspace/failures-lazy';
 import {demoWords, offerAt, offersIn, opCount, stepsFor} from 'mod_vrmakerspace/tutorialsteps-lazy';
 import {match as matchDemo} from 'mod_vrmakerspace/tutormatch-lazy';
 import {createTutorVoice} from 'mod_vrmakerspace/tutorvoice-lazy';
@@ -210,22 +211,6 @@ const show = (element, visible) => {
  * @returns {Promise}
  */
 const call = (methodname, args) => Ajax.call([{methodname: methodname, args: args}])[0];
-
-/**
- * The text of an error.
- *
- * @param {*} error The error.
- * @returns {string}
- */
-const errorText = (error) => {
-    if (error && error.message) {
-        return String(error.message);
-    }
-    if (error && error.error) {
-        return String(error.error);
-    }
-    return String(error || '');
-};
 
 /**
  * Whether an element can be seen (it, and everything around it, is shown).
@@ -408,6 +393,7 @@ export const createTutorial = (options) => {
      * @returns {string}
      */
     const str = (key, a) => fill(strings[key] || '', a);
+    const errorText = (error) => failureText(error, str);
 
     // Saving the progress.
 

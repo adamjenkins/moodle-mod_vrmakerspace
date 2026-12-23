@@ -397,11 +397,7 @@ class view_helper {
         ];
         $table = [];
         foreach ($rows as $row) {
-            $actions = \html_writer::link($row['viewurl'], get_string('viewin3d', 'vrmakerspace'))
-                . ' &middot; '
-                . \html_writer::link($row['url'], get_string('versionbackup', 'vrmakerspace'), [
-                    'title' => get_string('versionbackup_title', 'vrmakerspace'),
-                ]);
+            $actions = self::piece_links($row['viewurl'], $row['url']);
             $table[] = [
                 'cells' => [
                     'version' => (string)(int)$row['version'],
@@ -431,6 +427,23 @@ class view_helper {
     }
 
     /**
+     * The links of a row in the tables of versions and pieces (templates/piecelinks.mustache).
+     *
+     * @param string $viewurl the piece in 3D, or ''
+     * @param string $backupurl its file, or ''
+     * @param array $managelinks manage_links(), for those who may close and reopen
+     * @return string HTML
+     */
+    protected static function piece_links(string $viewurl, string $backupurl, array $managelinks = []): string {
+        global $OUTPUT;
+        return $OUTPUT->render_from_template('mod_vrmakerspace/piecelinks', [
+            'viewurl' => $viewurl,
+            'backupurl' => $backupurl,
+            'managelinks' => array_values($managelinks),
+        ]);
+    }
+
+    /**
      * Every piece a teacher may see, as a table with click-to-sort headers.
      *
      * @param array $rows all_pieces()
@@ -455,20 +468,8 @@ class view_helper {
         $columns['actions'] = get_string('actions');
         $table = [];
         foreach ($rows as $row) {
-            $actions = [];
-            if ($row['viewurl'] !== '') {
-                $actions[] = \html_writer::link($row['viewurl'], get_string('viewin3d', 'vrmakerspace'), ['class' => 'me-2']);
-            }
-            if ($row['url'] !== '') {
-                // The same label and explanation as the student's versions table: it is the makerspace's own file.
-                $actions[] = \html_writer::link($row['url'], get_string('versionbackup', 'vrmakerspace'), [
-                    'class' => 'me-2',
-                    'title' => get_string('versionbackup_title', 'vrmakerspace'),
-                ]);
-            }
-            foreach ($row['managelinks'] as $link) {
-                $actions[] = \html_writer::link($link['url'], s($link['label']), ['class' => 'btn btn-secondary btn-sm me-1']);
-            }
+            // The same label and explanation as the student's versions table: it is the makerspace's own file.
+            $actions = self::piece_links($row['viewurl'], $row['url'], $row['managelinks']);
             $table[] = [
                 'cells' => [
                     'owner' => s($row['owner']),
@@ -477,7 +478,7 @@ class view_helper {
                     'status' => s($row['status']),
                     'contributions' => s($row['contributions']),
                     'tutorial' => s($row['tutorial']),
-                    'actions' => implode('', $actions),
+                    'actions' => $actions,
                 ],
                 'sort' => [
                     'owner' => (string)$row['owner'],

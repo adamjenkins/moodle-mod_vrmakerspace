@@ -124,7 +124,7 @@ const joinError = (reason, cause) => {
  * @returns {Error} With closefailure true, code and aborted.
  */
 const closeFailure = (code, aborted) => {
-    const error = new Error('Socket closed (' + code + ')');
+    const error = new Error('socketclosed:' + code);
     error.closefailure = true;
     error.code = code;
     error.aborted = aborted;
@@ -340,7 +340,7 @@ export class CompanionTransport extends Emitter {
         return Promise.resolve().then(() => this.call(args, !!refresh)).then((raw) => {
             const result = normaliseResult(raw);
             if (!result) {
-                const error = new Error('Invalid join result');
+                const error = new Error('invalidresponse');
                 error.errorcode = 'invalidresponse';
                 throw error;
             }

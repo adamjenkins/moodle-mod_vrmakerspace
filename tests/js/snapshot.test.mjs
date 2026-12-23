@@ -201,8 +201,8 @@ test('bad files are refused', async() => {
     for (const [name, bytes] of Object.entries(bad)) {
         await assert.rejects(readSnapshot(bytes), /snapshotinvalid/, name);
     }
-    assert.throws(() => header(bad['bad magic']), /snapshotinvalid: bad magic/);
-    assert.throws(() => header(bad['dimension too small']), /snapshotinvalid: bad dimensions/);
+    assert.throws(() => header(bad['bad magic']), /snapshotinvalid:badmagic/);
+    assert.throws(() => header(bad['dimension too small']), /snapshotinvalid:baddimensions/);
     await assert.rejects(readSnapshot('VRSC'), /snapshotinvalid/);
 });
 

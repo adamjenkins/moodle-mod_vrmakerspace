@@ -143,7 +143,7 @@ export function isModel(name) {
 export function fillModel(grid, name) {
     const fn = FUNCTIONS[name];
     if (!fn || !isModel(name)) {
-        throw new Error('unknown model: ' + String(name));
+        throw new Error('badmodel:' + String(name));
     }
     const {nx, ny, nz, voxel, data} = grid;
     const outside = grid.levels[grid.levels.length - 1];

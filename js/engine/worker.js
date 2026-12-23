@@ -290,7 +290,7 @@ function postRefusals() {
  */
 function needEngine() {
     if (!engine) {
-        throw new Error('the engine is not initialised');
+        throw new Error('enginestopped');
     }
     return engine;
 }
@@ -315,7 +315,7 @@ async function buildExport(grid, doc, format, print, name) {
     if (format === 'sdf') {
         const text = modules.molecule.moleculeSDF(doc, name);
         if (text === null) {
-            throw new Error('there is no molecule in the piece');
+            throw new Error('nomolecule');
         }
         return {bytes: ownBuffer(new TextEncoder().encode(text)), report: null};
     }
@@ -332,7 +332,7 @@ async function buildExport(grid, doc, format, print, name) {
     } else if (format === '3mf') {
         bytes = await modules.exporter.to3MF(mesh);
     } else {
-        throw new Error('unknown export format: ' + String(format));
+        throw new Error('badformat:' + String(format));
     }
     const report = modules.validate.check(mesh);
     return {bytes: ownBuffer(bytes), report};

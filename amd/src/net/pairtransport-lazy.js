@@ -884,7 +884,7 @@ export class PairTransport extends Emitter {
             return Promise.reject(toError({errorcode: 'closed', message: 'closed'}));
         }
         if (!this.PeerConnection) {
-            return Promise.reject(toError({errorcode: 'nowebrtc', message: 'WebRTC is not available'}));
+            return Promise.reject(toError({errorcode: 'nowebrtc', message: 'nowebrtc'}));
         }
         /**
          * One join call; a busy server is asked again after a pause.
@@ -906,7 +906,7 @@ export class PairTransport extends Emitter {
         };
         return attemptJoin(1).then((result) => {
             if (!result || !isPeerKey(result.peerkey)) {
-                throw toError({errorcode: 'invalidresponse', message: 'Invalid join result'});
+                throw toError({errorcode: 'invalidresponse', message: 'invalidresponse'});
             }
             if (this.stopped) {
                 throw toError({errorcode: 'closed', message: 'closed'});
@@ -1066,7 +1066,7 @@ export class PairTransport extends Emitter {
                 return;
             }
             if (!result || !isPeerKey(result.peerkey)) {
-                this.fail('invalidresponse', 'Invalid join result');
+                this.fail('invalidresponse', 'invalidresponse');
                 return;
             }
             this.takeJoin(result);

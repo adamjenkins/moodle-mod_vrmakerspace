@@ -33,8 +33,9 @@ import Modal from 'core/modal';
 import ModalEvents from 'core/modal_events';
 import Pending from 'core/pending';
 import Templates from 'core/templates';
-import {getString} from 'core/str';
+import {getString, getStrings} from 'core/str';
 import {createEngineClient} from 'mod_vrmakerspace/engineclient-lazy';
+import {failure, failureText, FAILURE_STRING_KEYS} from 'mod_vrmakerspace/failures-lazy';
 import {formulaParts} from 'mod_vrmakerspace/moltools-lazy';
 import {hoverDistance} from 'mod_vrmakerspace/molframe-lazy';
 
@@ -121,13 +122,16 @@ const showFormula = (stage, data) => {
  * @returns {Promise<ArrayBuffer>}
  */
 const fetchVersion = async(url) => {
-    const response = await fetch(url, {credentials: 'same-origin'});
+    const response = await fetch(url, {credentials: 'same-origin'}).catch((error) => {
+        Log.debug(error);
+        throw failure('network');
+    });
     if (!response.ok) {
-        throw new Error('HTTP ' + response.status);
+        throw failure('http:' + response.status);
     }
     const buffer = await response.arrayBuffer();
     if (!buffer.byteLength || buffer.byteLength > MAX_SNAPSHOT) {
-        throw new Error('Bad file size');
+        throw failure('filesize');
     }
     return buffer;
 };
@@ -148,8 +152,10 @@ const show = (body, workerurl, url) => {
     const fail = (key, error) => {
         Log.debug(error);
         loading.classList.add('d-none');
-        const text = error && error.message ? error.message : String(error || '');
-        getString(key, 'mod_vrmakerspace', text).then((s) => {
+        getStrings(FAILURE_STRING_KEYS.map((name) => ({key: name, component: 'mod_vrmakerspace'}))).then((texts) => {
+            const reason = failureText(error, (name, a) => texts[FAILURE_STRING_KEYS.indexOf(name)].replace('{$a}', a));
+            return getString(key, 'mod_vrmakerspace', reason);
+        }).then((s) => {
             message.textContent = s;
             message.classList.remove('d-none');
             return s;
@@ -232,7 +238,7 @@ const show = (body, workerurl, url) => {
         showFormula(stage, data);
         onShape();
     });
-    engine.on('error', (detail) => fail('quickview_failed', new Error(detail && detail.message)));
+    engine.on('error', (detail) => fail('quickview_failed', detail));
 
     const resize = () => {
         const width = stage.clientWidth;

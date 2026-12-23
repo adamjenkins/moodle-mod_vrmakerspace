@@ -116,7 +116,7 @@ class mod_vrmakerspace_mod_form extends moodleform_mod {
                 'static',
                 'companionnote',
                 '',
-                html_writer::div(get_string('connection_notconfigured', 'vrmakerspace'), 'alert alert-warning mb-0')
+                $this->note(get_string('connection_notconfigured', 'vrmakerspace'), true)
             );
             $mform->hideIf('companionnote', 'workmode', 'eq', session_manager::MODE_INDIVIDUAL);
             $mform->hideIf('companionnote', 'connectmode', 'eq', session_manager::CONNECTION_PAIR);
@@ -167,7 +167,7 @@ class mod_vrmakerspace_mod_form extends moodleform_mod {
             'static',
             'tutorialnote',
             '',
-            html_writer::div(get_string('tutorialforcedindividual', 'vrmakerspace'), 'alert alert-info mb-0')
+            $this->note(get_string('tutorialforcedindividual', 'vrmakerspace'))
         );
         $mform->hideIf('tutorialnote', 'tutorial', 'notchecked');
 
@@ -260,6 +260,18 @@ class mod_vrmakerspace_mod_form extends moodleform_mod {
     }
 
     /**
+     * A coloured note between the settings (templates/formnote.mustache).
+     *
+     * @param string $text the note, plain text
+     * @param bool $warning whether something needs doing
+     * @return string HTML
+     */
+    protected function note(string $text, bool $warning = false): string {
+        global $OUTPUT;
+        return $OUTPUT->render_from_template('mod_vrmakerspace/formnote', ['text' => $text, 'warning' => $warning]);
+    }
+
+    /**
      * When the teacher picks ways of making the chosen starting model does not suit, select one that
      * does (modelling only: the polygon cube). Without JavaScript, validation() says what to change.
      *
@@ -276,19 +288,7 @@ class mod_vrmakerspace_mod_form extends moodleform_mod {
             ));
             $fallback[$methods] = session_manager::start_model_for_methods($methods, '');
         }
-        $PAGE->requires->js_amd_inline('(function(allowed, fallback) {
-            var methods = document.getElementById("id_methods");
-            var start = document.getElementById("id_startmodel");
-            if (!methods || !start) {
-                return;
-            }
-            methods.addEventListener("change", function() {
-                if (allowed[methods.value].indexOf(start.value) === -1) {
-                    start.value = fallback[methods.value];
-                    start.dispatchEvent(new Event("change", {bubbles: true}));
-                }
-            });
-        })(' . json_encode($allowed) . ', ' . json_encode($fallback) . ');');
+        $PAGE->requires->js_call_amd('mod_vrmakerspace/startmodel-lazy', 'init', [$allowed, $fallback]);
     }
 
     /**

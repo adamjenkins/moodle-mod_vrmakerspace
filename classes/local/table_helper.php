@@ -56,7 +56,7 @@ final class table_helper {
         string $prefix = 't',
         string $caption = ''
     ): string {
-        global $CFG;
+        global $CFG, $OUTPUT;
         require_once($CFG->libdir . '/tablelib.php');
         $table = new \core_table\flexible_table($uniqueid);
         $table->define_baseurl($baseurl);
@@ -93,7 +93,7 @@ final class table_helper {
         }
         $table->finish_output();
         // On a phone a wide table scrolls inside its box instead of widening the page.
-        return \html_writer::div(ob_get_clean(), 'table-responsive');
+        return $OUTPUT->render_from_template('mod_vrmakerspace/table', ['table' => ob_get_clean()]);
     }
 
     /**

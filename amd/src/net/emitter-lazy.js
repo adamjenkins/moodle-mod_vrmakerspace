@@ -48,7 +48,7 @@ export class Emitter {
      */
     on(type, listener) {
         if (typeof listener !== 'function') {
-            throw new TypeError('Listener must be a function');
+            throw new TypeError('badlistener');
         }
         const entry = {fn: listener};
         if (!this.listeners.has(type)) {

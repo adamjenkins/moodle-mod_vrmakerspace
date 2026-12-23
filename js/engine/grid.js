@@ -83,7 +83,7 @@ export class Grid {
         this.chunks = [Math.ceil(nx / CHUNK), Math.ceil(ny / CHUNK), Math.ceil(nz / CHUNK)];
         if (data) {
             if (data.length !== nx * ny * nz) {
-                throw new Error('grid data length does not match its dimensions');
+                throw new Error('badgrid');
             }
             /** @type {Float32Array} */
             this.data = data;

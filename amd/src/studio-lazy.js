@@ -54,6 +54,7 @@ import {createTutor} from 'mod_vrmakerspace/tutor-lazy';
 import {createTutorial} from 'mod_vrmakerspace/tutorial-lazy';
 import {stringKeys as tutorialStringKeys} from 'mod_vrmakerspace/tutorialsteps-lazy';
 import {startBelowTopBar, watch as watchBottomBar} from 'mod_vrmakerspace/bottombar-lazy';
+import {FAILURE_STRING_KEYS, failure, failureText} from 'mod_vrmakerspace/failures-lazy';
 import {createGuide} from 'mod_vrmakerspace/guide-lazy';
 
 /** Every string of the studio and the modules it hands its strings to (contract §9). */
@@ -76,7 +77,7 @@ const STRING_KEYS = [
     'meshrefused_nosolid', 'undoreset', 'leavesavefailed',
     'modelopenedges', 'modelshortcuts', 'vrmodelhelp', 'vrmodelselecthelp', 'meshlayer',
     'molempty', 'moltask', 'moltask_done', 'moltask_notyet', 'moltask_parts', 'molfree',
-    ...MOLECULE_STRING_KEYS, ...MOLKEY_STRING_KEYS,
+    ...MOLECULE_STRING_KEYS, ...MOLKEY_STRING_KEYS, ...FAILURE_STRING_KEYS,
 ];
 
 /** Height of the desktop camera above the piece's centre when the studio opens (m). */
@@ -360,6 +361,15 @@ const leavesPage = (link, event) => {
 };
 
 /**
+ * What to tell a person about an error.
+ *
+ * @param {Object} strings Strings by key.
+ * @param {*} error The error.
+ * @returns {string}
+ */
+const reasonText = (strings, error) => failureText(error, (key, a) => fill(strings[key] || '', a));
+
+/**
  * Show why the studio could not start.
  *
  * @param {HTMLElement} root Studio root.
@@ -368,14 +378,16 @@ const leavesPage = (link, event) => {
  */
 const showFailure = (root, strings, error) => {
     Log.debug(error);
-    const message = error && error.message ? error.message : String(error);
     const failed = root.querySelector('[data-region="failed"]');
     const loading = root.querySelector('[data-region="loading"]');
     if (loading) {
         loading.classList.add('d-none');
     }
     if (failed) {
-        failed.textContent = strings.studio_failed ? fill(strings.studio_failed, message) : message;
+        // Without the strings the page's own text stays: it came with the page, in the reader's language.
+        if (strings.studio_failed) {
+            failed.textContent = fill(strings.studio_failed, reasonText(strings, error));
+        }
         failed.classList.remove('d-none');
     }
 };
@@ -1385,7 +1397,7 @@ const run = (root, config, strings, extra) => {
             return result;
         }).catch((error) => {
             toolbar.setSaving(false);
-            toolbar.message(fill(strings.savefailed, error && error.message ? error.message : String(error)));
+            toolbar.message(fill(strings.savefailed, reasonText(strings, error)));
             Log.debug(error);
         });
     };
@@ -1412,8 +1424,8 @@ const run = (root, config, strings, extra) => {
             return report;
         }).catch((error) => {
             Log.debug(error);
-            const message = error && error.message ? error.message : String(error);
-            toolbar.message(extra.exportfailed ? fill(extra.exportfailed, message) : message);
+            const reason = reasonText(strings, error);
+            toolbar.message(extra.exportfailed ? fill(extra.exportfailed, reason) : reason);
         });
     };
 
@@ -1428,7 +1440,7 @@ const run = (root, config, strings, extra) => {
         }
         return Promise.resolve(xr.active ? xr.exit() : xr.enter()).catch((error) => {
             Log.debug(error);
-            toolbar.message(error && error.message ? error.message : String(error), MESSAGE_TIME);
+            toolbar.message(reasonText(strings, failure('vr')), MESSAGE_TIME);
         });
     };
 
@@ -1961,7 +1973,7 @@ const run = (root, config, strings, extra) => {
         }
     }));
     unsubscribers.push(engine.on('error', (detail) => {
-        showFailure(root, strings, new Error(detail && detail.message ? detail.message : 'error'));
+        showFailure(root, strings, detail);
     }));
 
     /**
@@ -2465,7 +2477,7 @@ export const init = (config) => {
     const extra = {};
     // A string that is not part of the contract list must never stop the studio.
     const optional = Promise.resolve(getString('exportfailed', 'mod_vrmakerspace')).then((value) => {
-        // A missing string comes back as [[exportfailed]]: then the bare error is shown.
+        // A missing string comes back as [[exportfailed]]: then the bare reason is shown.
         if (value && String(value).indexOf('[[') !== 0) {
             extra.exportfailed = value;
         }
@@ -2473,7 +2485,7 @@ export const init = (config) => {
     }).catch(() => null);
     // The tutorial's strings, in tutorial mode: without them the studio still runs, without the tour.
     const tutorialon = !!(config && config.tutorial && config.tutorial.enabled && !config.readonly);
-    const tutorialkeys = tutorialon ? tutorialStringKeys() : [];
+    const tutorialkeys = tutorialon ? [...tutorialStringKeys(), ...FAILURE_STRING_KEYS] : [];
     const tutorialstrings = !tutorialon ? Promise.resolve(null)
         : Promise.resolve(getStrings(tutorialkeys.map((key) => ({key: key, component: 'mod_vrmakerspace'})))).then((values) => {
             const texts = {};

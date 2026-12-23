@@ -10,6 +10,10 @@
   that formula and every bond filled counts. The grading page shows each piece's formula and whether it matches.
 - Export includes the molecule as one printable solid, with an option for a flat base.
 - A molecule can be saved as an **SDF** file for chemistry programs, and with ChemJax's 3D models put into any course page.
+- When something goes wrong (a piece that cannot be saved, a starting model that cannot be read, no connection), the message is
+  in the site's language; parts of it were always in English. Thanks to Volodymyr Dovhan (volodymyrdovhan) for the report (#1).
+- The activity form's script is a module of its own and the tables' links come from templates, as Moodle's guidelines ask.
+  Thanks to Volodymyr Dovhan (volodymyrdovhan) for the report (#2).
 
 ## 0.2.3 (2026-12-11) — BETA
 

@@ -54,7 +54,7 @@ test('the worker exports the molecule alone as SDF, with the name given, and ref
     await ask({type: 'init', dims: 32, voxel: 0.016, model: 'sphere', upload: null, snapshot: null}, (m) => m.type === 'ready');
     const clay = await ask({type: 'export', id: 1, format: 'sdf', name: 'Clay'}, (m) => m.id === 1);
     assert.equal(clay.type, 'error');
-    assert.match(clay.message, /no molecule/);
+    assert.match(clay.message, /nomolecule/);
     [{k: 'qadd', sh: 'C', ids: [], p: [0, 0, 0]}, {k: 'qfill'}].forEach((op, n) => {
         hear({data: {type: 'local', op: Object.assign({a: 'u1', s: n + 1, i: n + 1}, op)}});
     });

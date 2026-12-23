@@ -54,8 +54,11 @@ $rows = [];
 $modinfo = get_fast_modinfo($course);
 foreach ($instances as $instance) {
     $name = format_string($instance->name, true, ['context' => context_module::instance($instance->coursemodule)]);
-    $attributes = $instance->visible ? [] : ['class' => 'dimmed'];
-    $link = html_writer::link(new moodle_url('/mod/vrmakerspace/view.php', ['id' => $instance->coursemodule]), $name, $attributes);
+    $link = $OUTPUT->render_from_template('mod_vrmakerspace/indexname', [
+        'url' => (new moodle_url('/mod/vrmakerspace/view.php', ['id' => $instance->coursemodule]))->out(false),
+        'name' => $name,
+        'hidden' => !$instance->visible,
+    ]);
     $section = $modinfo->get_section_info((int)$instance->section);
     // Already formatted (format_string) by the course format.
     $sectionname = $section ? get_section_name($course, $section) : '';

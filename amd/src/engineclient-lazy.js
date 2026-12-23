@@ -30,6 +30,7 @@
  */
 
 import Log from 'core/log';
+import {failure} from 'mod_vrmakerspace/failures-lazy';
 import {createPolyView} from 'mod_vrmakerspace/polyview-lazy';
 import {createMolView} from 'mod_vrmakerspace/molview-lazy';
 
@@ -58,7 +59,7 @@ const toBuffer = (bytes) => {
     if (ArrayBuffer.isView(bytes)) {
         return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
     }
-    throw new Error('Snapshot bytes must be an ArrayBuffer or a typed array');
+    throw failure('snapshotinvalid:notbinary');
 };
 
 /**
@@ -124,7 +125,7 @@ export const createEngineClient = (workerurl, THREE, parent, material) => {
      */
     const request = (message, transfer = []) => {
         if (disposed) {
-            return Promise.reject(new Error('The sculpting engine has stopped'));
+            return Promise.reject(failure('enginestopped'));
         }
         const id = nextid++;
         return new Promise((resolve, reject) => {
@@ -361,7 +362,8 @@ export const createEngineClient = (workerurl, THREE, parent, material) => {
      * @param {Object|null} pending The request it answers.
      */
     const onError = (data, pending) => {
-        const error = new Error(String(data.message || 'error'));
+        Log.debug('mod_vrmakerspace: ' + data.message);
+        const error = failure(String(data.message || 'unexpected'));
         if (pending) {
             requests.delete(data.id);
             pending.reject(error);
@@ -369,7 +371,7 @@ export const createEngineClient = (workerurl, THREE, parent, material) => {
             initwait.reject(error);
             initwait = null;
         } else {
-            emit('error', {message: error.message});
+            emit('error', error);
         }
     };
 
@@ -399,15 +401,16 @@ export const createEngineClient = (workerurl, THREE, parent, material) => {
         }
     });
     worker.addEventListener('error', (event) => {
-        const error = new Error(event && event.message ? event.message : 'The sculpting engine could not start');
+        Log.debug('mod_vrmakerspace: ' + (event && event.message));
+        const error = failure(initwait ? 'enginestart' : 'enginestopped');
         if (event && typeof event.preventDefault === 'function') {
             event.preventDefault();
         }
         failAll(error);
-        emit('error', {message: error.message});
+        emit('error', error);
     });
     worker.addEventListener('messageerror', () => {
-        emit('error', {message: 'The sculpting engine sent a message that could not be read'});
+        emit('error', failure('enginemessage'));
     });
 
     return {
@@ -419,10 +422,10 @@ export const createEngineClient = (workerurl, THREE, parent, material) => {
          */
         init: (options) => {
             if (disposed) {
-                return Promise.reject(new Error('The sculpting engine has stopped'));
+                return Promise.reject(failure('enginestopped'));
             }
             if (initwait) {
-                initwait.reject(new Error('The sculpting engine was started again'));
+                initwait.reject(failure('enginerestarted'));
             }
             clearChunks();
             polydata = null;
@@ -479,7 +482,7 @@ export const createEngineClient = (workerurl, THREE, parent, material) => {
         load: (bytes) => {
             const snapshot = toBuffer(bytes);
             if (!snapshot) {
-                return Promise.reject(new Error('No snapshot to load'));
+                return Promise.reject(failure('snapshotinvalid:none'));
             }
             return request({type: 'load', snapshot: snapshot}, [snapshot]);
         },
@@ -573,7 +576,7 @@ export const createEngineClient = (workerurl, THREE, parent, material) => {
                 return;
             }
             disposed = true;
-            failAll(new Error('The sculpting engine has stopped'));
+            failAll(failure('enginestopped'));
             worker.terminate();
             clearChunks();
             polydata = null;
