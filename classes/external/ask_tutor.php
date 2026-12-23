@@ -129,6 +129,10 @@ class ask_tutor extends external_api {
                 tutorial::mark_ai_down();
                 throw new \moodle_exception('error_tutoroffline', 'mod_vrmakerspace');
             }
+            if ((int)$response->get_errorcode() === 429) {
+                // This student's own limit, or a service asked too much at once: whoever asked waits, the others go on.
+                throw new \moodle_exception('error_tutorbusy', 'mod_vrmakerspace');
+            }
             // The service refused this question only: this student is told, nobody else is affected.
             // The provider's message may quote the question: it is shown as HTML in the student's error, so escape it.
             $message = trim((string)$response->get_errormessage());

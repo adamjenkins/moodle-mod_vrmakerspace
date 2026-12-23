@@ -196,4 +196,31 @@ final class snapshot_services_test extends \core_external\tests\externallib_test
         $this->assertSame('pair', $state['connection']);
         $this->assertTrue($state['cansculpt']);
     }
+
+    /**
+     * The state can be asked for as it was before a version, for a studio that cannot open the newest one.
+     */
+    public function test_state_before_a_version(): void {
+        $this->resetAfterTest();
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course(['summary' => '']);
+        $vrmakerspace = $gen->create_module('vrmakerspace', ['course' => $course->id]);
+        $student = $gen->create_and_enrol($course, 'student');
+        $maker = $gen->get_plugin_generator('mod_vrmakerspace');
+        $session = $maker->create_session(['vrmakerspaceid' => $vrmakerspace->id, 'userid' => $student->id]);
+        foreach ([1, 2, 3] as $n) {
+            $maker->create_snapshot($session, (int)$student->id, 'v' . $n, $n);
+        }
+        $this->setUser($student);
+        $versions = [];
+        foreach ([0, 3, 2, 1] as $before) {
+            $state = \mod_vrmakerspace\external\get_session_state::execute((int)$vrmakerspace->cmid, (int)$session->id, $before);
+            $state = \core_external\external_api::clean_returnvalue(
+                \mod_vrmakerspace\external\get_session_state::execute_returns(),
+                $state
+            );
+            $versions[$before] = [$state['version'], $state['url'] !== ''];
+        }
+        $this->assertSame([0 => [3, true], 3 => [2, true], 2 => [1, true], 1 => [0, false]], $versions);
+    }
 }

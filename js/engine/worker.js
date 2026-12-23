@@ -27,7 +27,7 @@
  *   {type: 'confirmed', op, seq}    apply to the confirmed state in seq order
  *   {type: 'promote'}               every pending op becomes confirmed
  *   {type: 'load', id, snapshot}    → {type: 'loaded', id, seq, epoch} (replaces both states)
- *   {type: 'serialize', id, epoch}  → {type: 'serialized', id, bytes: ArrayBuffer, seq}
+ *   {type: 'serialize', id, epoch, selections}  → {type: 'serialized', id, bytes: ArrayBuffer, seq}
  *   {type: 'export', id, format, print: {base: boolean}?, name: string?}  → {type: 'exported', id, bytes: ArrayBuffer, report}
  *       (stl|glb|3mf|sdf); a molecule is included as one solid, cut flat at the bottom with print.base; sdf is
  *       the molecule alone, with name in its first line, and its report is null
@@ -404,7 +404,7 @@ async function handle(msg) {
             const seq = e.seq;
             // The payload is captured synchronously inside serialize(); compression continues while
             // later messages are handled.
-            e.serialize(msg.epoch).then((bytes) => {
+            e.serialize(msg.epoch, msg.selections).then((bytes) => {
                 const buffer = ownBuffer(bytes);
                 self.postMessage({type: 'serialized', id: msg.id, bytes: buffer, seq}, [buffer]);
                 return null;

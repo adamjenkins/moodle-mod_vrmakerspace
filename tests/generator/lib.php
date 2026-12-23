@@ -95,10 +95,10 @@ class mod_vrmakerspace_generator extends testing_module_generator {
 
     /**
      * The bytes of a valid version 2 "VRSC" snapshot with a given mesh section: an 8 x 8 x 8 grid and the mesh document
-     * $mesh, both uncompressed, or both compressed as the studio does (deflate-raw, flag bit 0) or as zlib data.
+     * $mesh, both uncompressed, or both compressed as the studio does (deflate-raw, flag bit 0).
      *
      * @param string $mesh the mesh document, JSON
-     * @param string $compression '' for none, 'deflate-raw' (the studio's form) or 'zlib'
+     * @param string $compression '' for none or 'deflate-raw' (the studio's form)
      * @param int $seq the edit sequence number in the header
      * @return string
      */
@@ -107,8 +107,6 @@ class mod_vrmakerspace_generator extends testing_module_generator {
         $flags = 0;
         if ($compression === 'deflate-raw') {
             [$grid, $mesh, $flags] = [gzdeflate($grid, 9), gzdeflate($mesh, 9), session_manager::SNAPSHOT_FLAG_DEFLATE];
-        } else if ($compression === 'zlib') {
-            [$grid, $mesh, $flags] = [gzcompress($grid, 9), gzcompress($mesh, 9), session_manager::SNAPSHOT_FLAG_DEFLATE];
         }
         $payload = pack('V', strlen($grid)) . $grid . $mesh;
         return session_manager::SNAPSHOT_MAGIC

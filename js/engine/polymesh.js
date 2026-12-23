@@ -1113,15 +1113,41 @@ export function mergeMeshes(a, b) {
 }
 
 /**
+ * The selections as rows of the mesh section, as many as there is room for.
+ *
+ * @param {PolyDoc} doc The document.
+ * @param {number} room The most characters (all of them one byte long).
+ * @returns {string[]} The rows.
+ */
+function selectionRows(doc, room) {
+    const rows = [];
+    let left = room;
+    for (const [author, stored] of doc.sel) {
+        const items = stored.md === 'e' && stored.items.length % 2 ? stored.items.slice(0, -1) : stored.items;
+        const row = JSON.stringify([author, stored.md, items]);
+        if (rows.length < MAX_DOC_AUTHORS && row.length < left) {
+            rows.push(row);
+            left -= row.length + 1;
+        }
+    }
+    return rows;
+}
+
+/**
  * The mesh section of a snapshot: UTF-8 JSON {"v":[[id,x,y,z],…],"f":[[id,[v…]],…],"s":[[author,md,[items]],…]},
  * everything in Map order. Selections are written as stored, stale items included (see the file comment). Only
  * when there are atoms, ,"q":{"a":[[id,el,x,y,z],…],"b":[[lo,hi,order],…]} follows, so a document without a
  * molecule keeps the bytes it always had.
  *
+ * What is written can be read again, here and by Moodle (classes/local/mesh_section.php, which reads exactly this form):
+ * selections that would take the document over MAX_DOC_BYTES, or over MAX_DOC_AUTHORS people, are left out. The points,
+ * faces and atoms never are; at their most they take a third of that.
+ *
  * @param {PolyDoc} doc The document.
+ * @param {{selections: (boolean|undefined)}} [options] selections: false leaves all of them out.
  * @returns {Uint8Array} The bytes.
  */
-export function serializeDoc(doc) {
+export function serializeDoc(doc, options = {}) {
     const v = [];
     for (const [id, xyz] of doc.verts) {
         v.push(JSON.stringify([id, xyz[0], xyz[1], xyz[2]]));
@@ -1129,11 +1155,6 @@ export function serializeDoc(doc) {
     const f = [];
     for (const [id, list] of doc.faces) {
         f.push(JSON.stringify([id, list]));
-    }
-    const s = [];
-    for (const [author, stored] of doc.sel) {
-        const items = stored.md === 'e' && stored.items.length % 2 ? stored.items.slice(0, -1) : stored.items;
-        s.push(JSON.stringify([author, stored.md, items]));
     }
     let q = '';
     if (doc.atoms.size) {
@@ -1148,7 +1169,10 @@ export function serializeDoc(doc) {
         }
         q = `,"q":{"a":[${a.join(',')}],"b":[${b.join(',')}]}`;
     }
-    return new TextEncoder().encode(`{"v":[${v.join(',')}],"f":[${f.join(',')}],"s":[${s.join(',')}]${q}}`);
+    const start = `{"v":[${v.join(',')}],"f":[${f.join(',')}],"s":[`;
+    const end = `]${q}}`;
+    const s = options.selections === false ? [] : selectionRows(doc, MAX_DOC_BYTES - start.length - end.length);
+    return new TextEncoder().encode(start + s.join(',') + end);
 }
 
 /**

@@ -31,11 +31,14 @@ class chunker {
     /** Chunks shorter than this are merged with the next sentence. */
     const MIN_CHUNK = 40;
 
-    /** Hard cap on the number of chunks a reply is split into. */
+    /** From this many chunks on, sentences share chunks. */
     const MAX_CHUNKS = 12;
 
+    /** Longest chunk, in characters: each is one call to the speech service, paid by its length. */
+    const MAX_CHUNK = 300;
+
     /**
-     * Splits text into chunks; joining them with single spaces gives the text back.
+     * Splits text into chunks of at most MAX_CHUNK characters; together they are the whole text, apart from spaces.
      *
      * @param string $text The reply text
      * @return string[] At least one chunk
@@ -68,6 +71,32 @@ class chunker {
             $chunks = array_slice($chunks, 0, self::MAX_CHUNKS - 1);
             $chunks[] = $tail;
         }
-        return $chunks;
+        return array_merge(...array_map([self::class, 'cut'], $chunks));
+    }
+
+    /**
+     * Cuts a chunk that is too long: after the last end of a sentence that fits, else after a comma, else at a space, else
+     * anywhere.
+     *
+     * @param string $chunk The chunk
+     * @return string[] Pieces of at most MAX_CHUNK characters
+     */
+    private static function cut(string $chunk): array {
+        $pieces = [];
+        while (\core_text::strlen($chunk) > self::MAX_CHUNK) {
+            $piece = \core_text::substr($chunk, 0, self::MAX_CHUNK);
+            foreach (['/^.*(?:[.!?…](?=\s)|[。！？])/su', '/^.*(?:[,;:](?=\s)|[、，；：])/su', '/^.*\s/su'] as $end) {
+                if (preg_match($end, $piece, $match) && \core_text::strlen(trim($match[0])) >= self::MIN_CHUNK) {
+                    $piece = $match[0];
+                    break;
+                }
+            }
+            $chunk = trim(substr($chunk, strlen($piece)));
+            $pieces[] = trim($piece);
+        }
+        if ($chunk !== '') {
+            $pieces[] = $chunk;
+        }
+        return $pieces;
     }
 }

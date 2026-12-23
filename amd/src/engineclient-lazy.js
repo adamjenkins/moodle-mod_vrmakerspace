@@ -491,9 +491,10 @@ export const createEngineClient = (workerurl, THREE, parent, material) => {
          * Serialise the confirmed state.
          *
          * @param {string} epoch Epoch written into the header.
+         * @param {boolean} [selections] false leaves out what people have selected.
          * @returns {Promise<Object>} {bytes: Uint8Array, seq}
          */
-        serialize: (epoch) => request({type: 'serialize', epoch: epoch || ''}),
+        serialize: (epoch, selections) => request({type: 'serialize', epoch: epoch || '', selections: selections !== false}),
 
         /**
          * Export the display state as a printable or viewable file.

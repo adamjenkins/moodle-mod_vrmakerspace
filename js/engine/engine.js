@@ -1086,13 +1086,14 @@ export class Engine {
      *
      * @param {string} [epoch] Epoch to write (16 hex characters); it becomes the engine's epoch.
      *     Anything else writes the engine's current epoch.
+     * @param {boolean} [selections] false leaves out what people have selected.
      * @returns {Promise<Uint8Array>} The snapshot file.
      */
-    async serialize(epoch) {
+    async serialize(epoch, selections) {
         if (isEpoch(epoch)) {
             this.epochValue = epoch;
         }
-        return writeSnapshot(this.C, this.seqValue, this.epochValue, {mesh: this.MC});
+        return writeSnapshot(this.C, this.seqValue, this.epochValue, {mesh: this.MC, selections: selections});
     }
 
     /**

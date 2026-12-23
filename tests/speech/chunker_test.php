@@ -90,7 +90,7 @@ final class chunker_test extends advanced_testcase {
     }
 
     /**
-     * A reply never splits into more than MAX_CHUNKS chunks; the rest goes in the last one.
+     * From the MAX_CHUNKS-th chunk on, sentences share chunks, so that a long reply does not take a call for each.
      */
     public function test_max_chunks(): void {
         $sentences = [];
@@ -98,16 +98,39 @@ final class chunker_test extends advanced_testcase {
             $sentences[] = "This is sentence number $i of a rather long reply.";
         }
         $text = implode(' ', $sentences);
-
         $chunks = chunker::split($text);
-
-        $this->assertCount(chunker::MAX_CHUNKS, $chunks);
+        $this->assertLessThan(20, count($chunks));
         $this->assertSame($sentences[0], $chunks[0]);
-        $this->assertSame(
-            implode(' ', array_slice($sentences, chunker::MAX_CHUNKS - 1)),
-            $chunks[chunker::MAX_CHUNKS - 1]
-        );
         $this->assertSame($text, implode(' ', $chunks));
+    }
+
+    /**
+     * No chunk is longer than MAX_CHUNK characters, whatever the text: each is one paid call. Nothing is lost.
+     *
+     * @param string $text the text
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('long_text_provider')]
+    public function test_longest_chunk(string $text): void {
+        $chunks = chunker::split($text);
+        foreach ($chunks as $chunk) {
+            $this->assertLessThanOrEqual(chunker::MAX_CHUNK, \core_text::strlen($chunk));
+            $this->assertNotSame('', $chunk);
+        }
+        $this->assertSame(str_replace(' ', '', $text), str_replace(' ', '', implode('', $chunks)));
+    }
+
+    /**
+     * Texts without the end of a sentence for long.
+     *
+     * @return array
+     */
+    public static function long_text_provider(): array {
+        return [
+            'words' => [trim(str_repeat('word ', 4000))],
+            'commas' => [trim(str_repeat('one, two, three and more, ', 100))],
+            'one word' => [str_repeat('a', 5000)],
+            'Japanese' => [str_repeat('粘土を引っぱって、形を作ります。', 60)],
+        ];
     }
 
     /**

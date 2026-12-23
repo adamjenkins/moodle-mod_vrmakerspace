@@ -89,5 +89,12 @@ function xmldb_vrmakerspace_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026122200, 'vrmakerspace');
     }
 
+    if ($oldversion < 2026122400) {
+        // Note who has a selection in the versions saved so far, so that it is found for their data requests.
+        \core\task\manager::queue_adhoc_task(new \mod_vrmakerspace\task\note_selections(), true);
+
+        upgrade_mod_savepoint(true, 2026122400, 'vrmakerspace');
+    }
+
     return true;
 }

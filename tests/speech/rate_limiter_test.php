@@ -51,8 +51,7 @@ final class rate_limiter_test extends advanced_testcase {
         }
 
         // Once the window has passed, the user may call again.
-        rate_limiter::check('transcribe', 5, $now + rate_limiter::WINDOW);
-        $this->assertTrue(true);
+        $this->assertTrue($this->allowed('transcribe', 5, $now + rate_limiter::WINDOW));
     }
 
     /**
@@ -66,9 +65,9 @@ final class rate_limiter_test extends advanced_testcase {
         }
 
         // Another user, and another service for the same user, are not affected.
-        rate_limiter::check('transcribe', 6, $now);
-        rate_limiter::check('speak', 5, $now);
-        $this->assertTrue(true);
+        $this->assertFalse($this->allowed('transcribe', 5, $now));
+        $this->assertTrue($this->allowed('transcribe', 6, $now));
+        $this->assertTrue($this->allowed('speak', 5, $now));
     }
 
     /**
@@ -77,5 +76,44 @@ final class rate_limiter_test extends advanced_testcase {
     public function test_unknown_service(): void {
         $this->expectException(\coding_exception::class);
         rate_limiter::check('dance', 5);
+    }
+
+    /**
+     * Whether a call is let through.
+     *
+     * @param string $service the service
+     * @param int $userid the user
+     * @param int $now the time
+     * @return bool
+     */
+    private function allowed(string $service, int $userid, int $now): bool {
+        try {
+            rate_limiter::check($service, $userid, $now);
+            return true;
+        } catch (\moodle_exception $e) {
+            $this->assertSame('error_speechratelimit', $e->errorcode);
+            return false;
+        }
+    }
+
+    /**
+     * Someone who keeps calling at a pace the minute allows reaches the limit of the hour, then that of the day.
+     */
+    public function test_hour_and_day(): void {
+        $this->resetAfterTest();
+        $now = 1000000;
+        $count = function (int $from, int $to): int {
+            $allowed = 0;
+            for ($t = $from; $t < $to; $t += 10) {
+                $allowed += $this->allowed('speak', 7, $t) ? 1 : 0;
+            }
+            return $allowed;
+        };
+        $this->assertSame(rate_limiter::LONG_LIMITS['speak'][HOURSECS], $count($now, $now + HOURSECS));
+        $this->assertSame(
+            rate_limiter::LONG_LIMITS['speak'][DAYSECS] - rate_limiter::LONG_LIMITS['speak'][HOURSECS],
+            $count($now + HOURSECS, $now + 12 * HOURSECS)
+        );
+        $this->assertTrue($this->allowed('speak', 7, $now + 2 * DAYSECS));
     }
 }

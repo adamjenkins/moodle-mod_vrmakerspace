@@ -2286,6 +2286,9 @@ const run = (root, config, strings, extra) => {
         if (loading) {
             loading.classList.add('d-none');
         }
+        if (session.openednote) {
+            toolbar.message(session.openednote);
+        }
         if (!readonly) {
             tools = createTools({
                 session: session,

@@ -128,6 +128,9 @@ final class tutorial {
     /** @var int Longest question a student may ask the tutor, in characters. */
     public const MAX_QUESTION_LENGTH = 500;
 
+    /** @var int Longest answer of the tutor shown and spoken, in characters; the prompt asks for a much shorter one. */
+    public const MAX_ANSWER_LENGTH = 1200;
+
     /** @var int How long nobody is offered the Ask box after the AI failed to answer, in seconds. */
     public const AI_DOWN_SECONDS = 600;
 
@@ -197,16 +200,17 @@ final class tutorial {
     }
 
     /**
-     * Whether a failed AI action means the service cannot answer now (not reachable, overloaded or failing), rather
+     * Whether a failed AI action means the service cannot answer now (not reachable or failing), rather
      * than that it refused this one question (a 4xx such as a content filter): only the first marks the AI down, so
-     * one student's question cannot switch the tutor off for everyone.
+     * one student's question cannot switch the tutor off for everyone. Too many questions (429) is no outage either:
+     * Moodle answers so when one user has reached their own limit.
      *
      * @param int|null $errorcode the response's error code (an HTTP status, 0 or below when there was no answer), null
      *     when the action threw
      * @return bool
      */
     public static function is_outage(?int $errorcode): bool {
-        return $errorcode === null || $errorcode <= 0 || $errorcode === 429 || $errorcode >= 500;
+        return $errorcode === null || $errorcode <= 0 || $errorcode >= 500;
     }
 
     /**
@@ -752,7 +756,27 @@ final class tutorial {
         $text = preg_replace('/^\s*[-*\x{2022}]\s+/mu', '', $text);
         $text = preg_replace('/[\x{1F000}-\x{1FAFF}\x{2600}-\x{27BF}\x{FE0F}]/u', '', $text);
         $text = preg_replace('/\s+/u', ' ', $text);
-        return trim((string)clean_param($text, PARAM_TEXT));
+        return self::shorten(trim((string)clean_param($text, PARAM_TEXT)));
+    }
+
+    /**
+     * An answer of at most MAX_ANSWER_LENGTH characters: a longer one ends with its last whole sentence, or, when that
+     * would leave less than half, with its last whole word and an ellipsis.
+     *
+     * @param string $text the answer
+     * @return string
+     */
+    private static function shorten(string $text): string {
+        if (\core_text::strlen($text) <= self::MAX_ANSWER_LENGTH) {
+            return $text;
+        }
+        $text = \core_text::substr($text, 0, self::MAX_ANSWER_LENGTH - 1);
+        $half = intdiv(strlen($text), 2);
+        if (preg_match('/^.*(?:[.!?](?=\s)|[。！？])/su', $text, $match) && strlen($match[0]) >= $half) {
+            return $match[0];
+        }
+        $space = strrpos($text, ' ');
+        return rtrim($space !== false && $space >= $half ? substr($text, 0, $space) : $text) . '…';
     }
 
     /**

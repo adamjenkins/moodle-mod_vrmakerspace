@@ -39,6 +39,12 @@ class get_session_state extends external_api {
         return new external_function_parameters([
             'cmid' => new external_value(PARAM_INT, 'Course module id'),
             'sessionid' => new external_value(PARAM_INT, 'Session id'),
+            'before' => new external_value(
+                PARAM_INT,
+                'Give the newest version before this one, when this one cannot be read; 0 for the newest of all',
+                VALUE_DEFAULT,
+                0
+            ),
         ]);
     }
 
@@ -47,20 +53,21 @@ class get_session_state extends external_api {
      *
      * @param int $cmid course module id
      * @param int $sessionid session id
+     * @param int $before a version: the state names the newest one before it; 0 for the newest of all
      * @return array
      */
-    public static function execute(int $cmid, int $sessionid): array {
+    public static function execute(int $cmid, int $sessionid, int $before = 0): array {
         global $USER;
-        ['cmid' => $cmid, 'sessionid' => $sessionid] = self::validate_parameters(
+        ['cmid' => $cmid, 'sessionid' => $sessionid, 'before' => $before] = self::validate_parameters(
             self::execute_parameters(),
-            ['cmid' => $cmid, 'sessionid' => $sessionid]
+            ['cmid' => $cmid, 'sessionid' => $sessionid, 'before' => $before]
         );
         [$vrmakerspace, , $context, $session] = helper::load($cmid, $sessionid);
         require_capability('mod/vrmakerspace:view', $context);
         if (!session_manager::can_view($session, $context, (int)$USER->id)) {
             throw new \required_capability_exception($context, 'mod/vrmakerspace:viewallsubmissions', 'nopermissions', '');
         }
-        return helper::state($vrmakerspace, $session, $context, (int)$USER->id);
+        return helper::state($vrmakerspace, $session, $context, (int)$USER->id, $before);
     }
 
     /**

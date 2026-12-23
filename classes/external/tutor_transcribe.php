@@ -112,8 +112,8 @@ class tutor_transcribe extends external_api {
     /**
      * Whether bytes are a WAV recording of at most MAX_SECONDS seconds (and within the engines' upload limit).
      *
-     * The length is the data chunk's size (or, for a header written for streaming, the file's size)
-     * divided by the format's bytes per second. That rate is worked out from the format (sample rate, channels and
+     * The length is the whole file, less the smallest header, divided by the format's bytes per second: the sizes the
+     * client states are not believed, and no part of the file is left out. That rate is worked out from the format (sample rate, channels and
      * bits per sample, each within what a voice recording uses), never taken from the header's own byte rate field,
      * which the client writes: a header that disagrees with its format is refused.
      *
@@ -129,37 +129,41 @@ class tutor_transcribe extends external_api {
             return false;
         }
         $byterate = 0;
-        $datasize = null;
+        $hasdata = false;
         $offset = 12;
         while ($offset + 8 <= $length) {
             $id = substr($bytes, $offset, 4);
             $size = unpack('V', substr($bytes, $offset + 4, 4))[1];
-            if ($id === 'fmt ' && $offset + 24 <= $length) {
-                $byterate = self::format_byte_rate(substr($bytes, $offset + 8, 16));
+            if ($id === 'fmt ') {
+                if ($byterate || $size < 16 || $offset + 8 + $size > $length) {
+                    return false;
+                }
+                $byterate = self::format_byte_rate(substr($bytes, $offset + 8, $size));
             } else if ($id === 'data') {
-                $datasize = min($size, $length - $offset - 8);
+                $hasdata = true;
                 break;
             }
             $offset += 8 + $size + ($size % 2);
         }
-        if ($byterate <= 0 || $datasize === null) {
+        if ($byterate <= 0 || !$hasdata) {
             return false;
         }
-        return $datasize / $byterate <= self::MAX_SECONDS + 0.5;
+        return ($length - 44) / $byterate <= self::MAX_SECONDS + 0.5;
     }
 
     /**
-     * The bytes per second of a WAV format chunk's first 16 bytes, worked out from its format; 0 when it is not
+     * The bytes per second of a WAV format chunk, worked out from its format; 0 when it is not
      * uncompressed PCM (or float) audio of 1 or 2 channels, 8 to 48 kHz and 8 to 32 bits, or when its own byte rate and
      * block size disagree with that.
      *
-     * @param string $fmt the format chunk's first 16 bytes
+     * @param string $fmt the format chunk, 16 bytes or more
      * @return int
      */
     private static function format_byte_rate(string $fmt): int {
         $f = unpack('vformat/vchannels/Vrate/Vbyterate/vblockalign/vbits', $fmt);
-        // 1 PCM, 3 IEEE float, 0xFFFE extensible (whose sub-format is PCM or float in practice).
-        if (!in_array($f['format'], [1, 3, 0xFFFE], true) || $f['channels'] < 1 || $f['channels'] > 2) {
+        // 1 PCM, 3 IEEE float; 0xFFFE extensible names one of them in its sub-format, 24 bytes in.
+        $format = $f['format'] === 0xFFFE && strlen($fmt) >= 40 ? unpack('v', $fmt, 24)[1] : $f['format'];
+        if (!in_array($format, [1, 3], true) || $f['channels'] < 1 || $f['channels'] > 2) {
             return 0;
         }
         if ($f['rate'] < 8000 || $f['rate'] > 48000 || !in_array($f['bits'], [8, 16, 24, 32], true)) {

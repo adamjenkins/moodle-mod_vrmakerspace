@@ -108,6 +108,34 @@ final class contribution_manager {
     }
 
     /**
+     * Note which members of a group have a selection in a saved version of its piece: a row with nothing done, for those
+     * who have none. What they have in the file is found by it when they ask for their data or for its deletion.
+     *
+     * @param \stdClass $session the session row; a piece of one person needs no note
+     * @param string[] $authors the author ids in the file; only those of members count, since a browser wrote them
+     */
+    public static function note_selections(\stdClass $session, array $authors): void {
+        global $DB;
+        if (!(int)$session->groupid || !$authors) {
+            return;
+        }
+        $authors = array_flip($authors);
+        $known = $DB->get_fieldset_select('vrmakerspace_contrib', 'userid', 'sessionid = ?', [$session->id]);
+        foreach (array_diff(session_manager::members_of_groups([(int)$session->groupid]), $known) as $userid) {
+            if (!array_intersect_key($authors, array_flip(session_manager::author_ids((int)$userid, (int)$session->id)))) {
+                continue;
+            }
+            try {
+                $DB->insert_record('vrmakerspace_contrib', (object)['sessionid' => $session->id, 'userid' => $userid,
+                    'ops' => 0, 'added' => 0, 'removed' => 0, 'timemodified' => time(), 'lastreport' => 0]);
+            } catch (\dml_write_exception $e) {
+                // Their own first report came at the same moment: they are known now.
+                continue;
+            }
+        }
+    }
+
+    /**
      * The members' shares of a piece, largest first.
      *
      * A share is the mean of the user's part of all the edits (clay strokes and mesh edits alike) and of
@@ -151,6 +179,8 @@ final class contribution_manager {
      * @return array see summary()
      */
     private static function summary_of(array $rows): array {
+        // Someone who has only selected something (note_selections()) has no share.
+        $rows = array_filter($rows, fn($row) => (int)$row->ops || (float)$row->added || (float)$row->removed);
         $totalvolume = 0.0;
         $totalops = 0;
         foreach ($rows as $row) {

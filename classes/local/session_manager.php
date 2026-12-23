@@ -148,14 +148,15 @@ class session_manager {
     public const MANAGE_ACTIONS = ['close', 'reopen', 'reset'];
 
     /**
-     * The groups a user may work in for a group-mode activity: their groups in the activity's grouping.
+     * The groups a user may work in for a group-mode activity: their groups in the activity's grouping,
+     * without those that are not for activities, whose members may not know of each other.
      *
      * @param \cm_info|\stdClass $cm the course module
      * @param int $userid the user
      * @return \stdClass[] group records keyed by id
      */
     public static function get_user_groups($cm, int $userid): array {
-        return groups_get_all_groups($cm->course, $userid, $cm->groupingid);
+        return groups_get_all_groups($cm->course, $userid, $cm->groupingid, 'g.*', false, true);
     }
 
     /**
@@ -367,7 +368,9 @@ class session_manager {
      */
     public static function is_owner(\stdClass $session, int $userid): bool {
         if ((int)$session->groupid) {
-            return groups_is_member((int)$session->groupid, $userid);
+            // Not for a group that is not for activities (get_user_groups()), even if it has a piece from earlier.
+            return groups_is_member((int)$session->groupid, $userid)
+                && !empty(groups_get_group((int)$session->groupid, 'id, participation')->participation);
         }
         return (int)$session->userid === $userid;
     }
@@ -538,7 +541,7 @@ class session_manager {
      * Save a new version of a session's piece.
      *
      * The caller has checked can_make(). The data is checked here: not over the size limit, and a
-     * valid "VRSC" header (validate_snapshot()) and a mesh part the studio can have written (mesh_section).
+     * valid "VRSC" header (validate_snapshot()), and clay and a mesh the studio can read (mesh_section).
      * The version's operation count is the header's sequence number: the number of confirmed edits the data
      * reflects.
      *
@@ -565,9 +568,11 @@ class session_manager {
             throw new \moodle_exception('snapshottoolarge', 'mod_vrmakerspace', '', display_size(self::max_snapshot_size()));
         }
         $header = self::validate_snapshot($data);
-        if (mesh_section::is_unreadable($data)) {
+        $authors = $header['version'] === self::SNAPSHOT_VERSION ? mesh_section::authors($data) : [];
+        if ($authors === null || !mesh_section::is_grid_whole($data, $header)) {
             throw new \moodle_exception('snapshotinvalid', 'mod_vrmakerspace');
         }
+        contribution_manager::note_selections($session, $authors);
 
         $latest = self::get_latest_snapshot((int)$session->id);
         if ($latest) {
@@ -724,17 +729,7 @@ class session_manager {
      * @return array the selection rows, without their author id
      */
     public static function author_selections(string $data, array $authors): array {
-        $doc = mesh_section::read($data);
-        if (!$doc) {
-            return [];
-        }
-        $rows = [];
-        foreach ($doc->s as $row) {
-            if (is_array($row) && in_array($row[0] ?? null, $authors, true)) {
-                $rows[] = array_slice($row, 1);
-            }
-        }
-        return $rows;
+        return mesh_section::selections($data, $authors);
     }
 
     /**
@@ -758,31 +753,10 @@ class session_manager {
      * @return string|null the new snapshot, or null when nothing changed
      */
     public static function snapshot_with_authors(string $data, callable $map): ?string {
-        $doc = mesh_section::read($data);
-        if (!$doc) {
-            return mesh_section::is_unreadable($data) ? mesh_section::replace($data, null) : null;
+        if (mesh_section::is_unreadable($data)) {
+            return mesh_section::emptied($data);
         }
-        $kept = [];
-        $changed = false;
-        foreach ($doc->s as $row) {
-            if (!is_array($row) || !is_string($row[0] ?? null)) {
-                $kept[] = $row;
-                continue;
-            }
-            $author = $map($row[0]);
-            if ($author !== $row[0]) {
-                $changed = true;
-            }
-            if ($author !== null) {
-                $row[0] = $author;
-                $kept[] = $row;
-            }
-        }
-        if (!$changed) {
-            return null;
-        }
-        $doc->s = $kept;
-        return mesh_section::replace($data, $doc);
+        return mesh_section::with_authors($data, $map);
     }
 
     /**
@@ -791,10 +765,11 @@ class session_manager {
      * @param \stdClass $session the session row
      * @param \context_module $context the activity's context
      * @param string|string[] $author the author id, or ids, of the selections
+     * @return int[] the versions whose mesh part could not be read and was emptied
      */
-    public static function remove_author_from_snapshots(\stdClass $session, \context_module $context, $author): void {
+    public static function remove_author_from_snapshots(\stdClass $session, \context_module $context, $author): array {
         $authors = array_map('strval', (array)$author);
-        self::map_snapshot_authors($session, $context, fn(string $id) => in_array($id, $authors, true) ? null : $id);
+        return self::map_snapshot_authors($session, $context, fn(string $id) => in_array($id, $authors, true) ? null : $id);
     }
 
     /**
@@ -804,15 +779,22 @@ class session_manager {
      * @param \stdClass $session the session row
      * @param \context_module $context the activity's context
      * @param callable $map an author id => the id to keep the selection under, or null to drop it
+     * @return int[] the versions whose mesh part could not be read and was emptied
      */
-    public static function map_snapshot_authors(\stdClass $session, \context_module $context, callable $map): void {
+    public static function map_snapshot_authors(\stdClass $session, \context_module $context, callable $map): array {
         global $DB;
+        $emptied = [];
         foreach ($DB->get_records('vrmakerspace_snapshots', ['sessionid' => $session->id]) as $snapshot) {
             $file = self::get_snapshot_file($snapshot, $context);
-            $data = $file ? self::snapshot_with_authors($file->get_content(), $map) : null;
+            $old = $file ? $file->get_content() : '';
+            $data = self::snapshot_with_authors($old, $map);
             if ($data === null) {
                 continue;
             }
+            if (mesh_section::is_unreadable($old)) {
+                $emptied[] = (int)$snapshot->version;
+            }
+            unset($old);
             $record = [
                 'contextid' => $context->id,
                 'component' => 'mod_vrmakerspace',
@@ -826,6 +808,7 @@ class session_manager {
             get_file_storage()->create_file_from_string($record, $data);
             $DB->set_field('vrmakerspace_snapshots', 'filesize', strlen($data), ['id' => $snapshot->id]);
         }
+        return $emptied;
     }
 
     /**
@@ -918,11 +901,14 @@ class session_manager {
      * The latest version of a session.
      *
      * @param int $sessionid the session id
-     * @return \stdClass|null the vrmakerspace_snapshots row, or null when nothing was saved yet
+     * @param int $before a version: the latest one before it; 0 for the latest of all
+     * @return \stdClass|null the vrmakerspace_snapshots row, or null when there is none
      */
-    public static function get_latest_snapshot(int $sessionid): ?\stdClass {
+    public static function get_latest_snapshot(int $sessionid, int $before = 0): ?\stdClass {
         global $DB;
-        $records = $DB->get_records('vrmakerspace_snapshots', ['sessionid' => $sessionid], 'version DESC', '*', 0, 1);
+        $select = 'sessionid = :sessionid' . ($before > 0 ? ' AND version < :before' : '');
+        $params = ['sessionid' => $sessionid] + ($before > 0 ? ['before' => $before] : []);
+        $records = $DB->get_records_select('vrmakerspace_snapshots', $select, $params, 'version DESC', '*', 0, 1);
         return $records ? reset($records) : null;
     }
 

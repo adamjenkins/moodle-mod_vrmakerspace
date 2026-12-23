@@ -228,4 +228,27 @@ final class tutor_transcribe_test extends \core_external\tests\externallib_testc
         $forged = substr_replace($long, pack('V', 128000), 28, 4);
         $this->assertFalse(tutor_transcribe::is_short_wav($forged));
     }
+
+    /**
+     * The length is judged from the bytes that are there, not from the sizes the client states.
+     */
+    public function test_refuses_false_sizes(): void {
+        $long = fake_speech_engine::wav(tutor_transcribe::MAX_SECONDS * 3);
+        $this->assertFalse(tutor_transcribe::is_short_wav(substr_replace($long, pack('V', 0), 40, 4)), 'stated size 0');
+        $split = substr($long, 0, 36) . 'data' . pack('V', 2) . "\0\0" . substr($long, 36);
+        $this->assertFalse(tutor_transcribe::is_short_wav($split), 'a second data part');
+        $before = substr($long, 0, 36) . 'junk' . pack('V', strlen($long) - 44) . substr($long, 44) . 'data' . pack('V', 2) . "\0\0";
+        $this->assertFalse(tutor_transcribe::is_short_wav($before), 'sound in front of the data part');
+        $short = fake_speech_engine::wav();
+        $twice = substr($short, 0, 36) . substr($short, 12, 24) . substr($short, 36);
+        $this->assertFalse(tutor_transcribe::is_short_wav($twice), 'two formats');
+        // A recorder that does not know the length yet states the largest size.
+        $this->assertTrue(tutor_transcribe::is_short_wav(substr_replace($short, pack('V', 0xFFFFFFFF), 40, 4)));
+        // The extensible form names its real format in a longer format part: PCM is taken, a compressed one is not.
+        $extensible = fn(int $sub) => 'RIFF' . pack('V', 60 + 32000) . 'WAVE' . 'fmt '
+            . pack('VvvVVvvvvV', 40, 0xFFFE, 1, 16000, 32000, 2, 16, 22, 16, 4)
+            . pack('v', $sub) . hex2bin('000000001000800000aa00389b71') . 'data' . pack('V', 32000) . str_repeat("\0", 32000);
+        $this->assertTrue(tutor_transcribe::is_short_wav($extensible(1)));
+        $this->assertFalse(tutor_transcribe::is_short_wav($extensible(0x55)));
+    }
 }

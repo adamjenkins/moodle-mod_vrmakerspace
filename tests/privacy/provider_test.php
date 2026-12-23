@@ -121,7 +121,7 @@ final class provider_test extends provider_testcase {
         $names = array_map(fn($item) => $item->get_name(), $collection->get_collection());
         $this->assertEqualsCanonicalizing(
             ['vrmakerspace_sessions', 'vrmakerspace_snapshots', 'vrmakerspace_grades', 'vrmakerspace_contrib', 'vrmakerspace_peers',
-                'vrmakerspace_signals', 'vrmakerspace_tutorial', 'core_files', 'core_ai', 'pairpartner', 'vrroomsync',
+                'vrmakerspace_signals', 'vrmakerspace_tutorial', 'core_files', 'core_ai', 'pairpartner', 'iceservers', 'vrroomsync',
                 'speech_ollama', 'speech_openai', 'speech_elevenlabs', 'speech_google', 'browserspeech',
                 'mod_vrmakerspace_speechconsent'],
             $names
@@ -331,6 +331,7 @@ final class provider_test extends provider_testcase {
         $data = writer::with_context($team)->get_data();
         $this->assertSame([(int)$versions[1]->version => [['f', [1]]]], $data->pieces[0]->yourselections);
 
+        $this->expectOutputRegex('/version ' . (int)$versions[0]->version . ': .*emptied/');
         provider::delete_data_for_user(new approved_contextlist($this->alice, 'mod_vrmakerspace', [$team->id]));
         $content = session_manager::get_snapshot_file($versions[0], $team)->get_content();
         $header = session_manager::validate_snapshot($content);
@@ -495,5 +496,39 @@ final class provider_test extends provider_testcase {
             $items[$item->get_name()] = $item;
         }
         $this->assertArrayHasKey('readaloud', $items['browserspeech']->get_privacy_fields());
+    }
+
+    /**
+     * A partner whose only trace is a selection in a version somebody else saved is found, exported and deleted.
+     */
+    public function test_partner_known_by_selection_only(): void {
+        global $DB;
+        $team = \context_module::instance($this->team->cmid);
+        $gen = $this->getDataGenerator();
+        $dora = $gen->create_and_enrol(get_course($this->team->course), 'student');
+        $gen->create_group_member(['groupid' => $this->groupsession->groupid, 'userid' => $dora->id]);
+        $stranger = $gen->create_user();
+        $this->assertSame([], provider::get_contexts_for_userid((int)$dora->id)->get_contextids());
+        $snapshot = $this->group_version_with_selections(['u' . $dora->id, 'u' . $stranger->id]);
+
+        $this->assertEquals([$team->id], provider::get_contexts_for_userid((int)$dora->id)->get_contextids());
+        $this->assertSame([], provider::get_contexts_for_userid((int)$stranger->id)->get_contextids());
+        $userlist = new \core_privacy\local\request\userlist($team, 'mod_vrmakerspace');
+        provider::get_users_in_context($userlist);
+        $this->assertContains((int)$dora->id, array_map('intval', $userlist->get_userids()));
+        // Nobody is shown a share of nothing.
+        $shares = \mod_vrmakerspace\local\contribution_manager::summary((int)$this->groupsession->id);
+        $this->assertNotContains((int)$dora->id, array_column($shares, 'userid'));
+
+        provider::delete_data_for_user(new approved_contextlist($dora, 'mod_vrmakerspace', [$team->id]));
+        $content = session_manager::get_snapshot_file($snapshot, $team)->get_content();
+        $this->assertStringNotContainsString('"u' . $dora->id . '"', $content);
+        $this->assertSame([], provider::get_contexts_for_userid((int)$dora->id)->get_contextids());
+
+        // Versions saved before this was noted: the task after the upgrade finds their people.
+        $this->group_version_with_selections(['u' . $dora->id]);
+        $DB->delete_records('vrmakerspace_contrib', ['userid' => $dora->id]);
+        (new \mod_vrmakerspace\task\note_selections())->execute();
+        $this->assertEquals([$team->id], provider::get_contexts_for_userid((int)$dora->id)->get_contextids());
     }
 }

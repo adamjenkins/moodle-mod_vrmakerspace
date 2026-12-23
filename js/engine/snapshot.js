@@ -277,8 +277,9 @@ async function inflate(u8, limit) {
  * @param {Grid} grid The grid.
  * @param {number} seq Confirmed op sequence number the data reflects (0..2^32 − 1).
  * @param {string} epoch 16 hex characters, or '' for none.
- * @param {{compress: (boolean|undefined), mesh: (PolyDoc|undefined)}} [options] compress: false writes the
- *     sections uncompressed; mesh: the mesh document (default: an empty one).
+ * @param {{compress: (boolean|undefined), mesh: (PolyDoc|undefined), selections: (boolean|undefined)}} [options]
+ *     compress: false writes the sections uncompressed; mesh: the mesh document (default: an empty one); selections: false
+ *     leaves out what people have selected.
  * @returns {Promise<Uint8Array>} The file.
  */
 export async function writeSnapshot(grid, seq, epoch, options = {}) {
@@ -290,7 +291,7 @@ export async function writeSnapshot(grid, seq, epoch, options = {}) {
         q = q < -QMAX ? -QMAX : (q > QMAX ? QMAX : q);
         raw[n] = q;
     }
-    const meshPlain = serializeDoc(options.mesh || new PolyDoc());
+    const meshPlain = serializeDoc(options.mesh || new PolyDoc(), {selections: options.selections});
     const head = new Uint8Array(HEADER_BYTES);
     const dv = new DataView(head.buffer);
     head[0] = 0x56;

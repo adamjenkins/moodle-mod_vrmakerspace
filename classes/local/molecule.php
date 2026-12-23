@@ -283,12 +283,11 @@ final class molecule {
      * @return array|null what summary() returns, or null when the snapshot cannot be read or its molecule is malformed
      */
     public static function from_snapshot(string $data): ?array {
-        $doc = mesh_section::read($data);
+        $doc = mesh_section::molecule_document($data);
         if ($doc === null) {
             return null;
         }
-        // The molecule alone as arrays: the points and faces beside it can be many.
-        $molecule = self::from_document(isset($doc->q) ? ['q' => json_decode(json_encode($doc->q), true)] : []);
+        $molecule = self::from_document($doc);
         return $molecule === null ? null : self::summary($molecule);
     }
 

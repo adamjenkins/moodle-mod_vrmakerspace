@@ -299,7 +299,10 @@ class restore_vrmakerspace_activity_structure_step extends restore_activity_stru
                 }
                 return $peers[$author] ?? null;
             };
-            session_manager::map_snapshot_authors($session, $context, $map);
+            foreach (session_manager::map_snapshot_authors($session, $context, $map) as $version) {
+                $a = ['piece' => (int)$newid, 'version' => $version];
+                $this->log(get_string('log_meshemptied', 'vrmakerspace', $a), backup::LOG_WARNING);
+            }
         }
     }
 }

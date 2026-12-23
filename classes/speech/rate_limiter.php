@@ -21,9 +21,9 @@ namespace mod_vrmakerspace\speech;
  *
  * The speak and transcribe services call the admin-configured speech server
  * directly, outside core_ai and its optional rate limit, so each user gets a
- * sliding one-minute budget per service. The limits sit well above what a real
- * tutor needs (one transcription per question, a few spoken chunks
- * per reply) and only stop scripted floods. The counts live in an application
+ * budget per service for the last minute, hour and day. The limits sit above what
+ * a student needs (one transcription per question, a few spoken chunks per
+ * reply or step); those of the hour and the day bound what one user can cost. The counts live in an application
  * cache keyed on the user id, so they hold across sessions and browsers.
  *
  * @package    mod_vrmakerspace
@@ -40,8 +40,14 @@ class rate_limiter {
         'transcribe' => 30,
     ];
 
+    /** Most calls per user in an hour and in a day, by service. The day is the longest time the cache keeps (db/caches.php). */
+    const LONG_LIMITS = [
+        'speak'      => [HOURSECS => 240, DAYSECS => 600],
+        'transcribe' => [HOURSECS => 60, DAYSECS => 150],
+    ];
+
     /**
-     * Records one call, or refuses it when the user has used up the window's budget.
+     * Records one call, or refuses it when the user has used up a budget.
      *
      * @param string $service A key of self::LIMITS
      * @param int $userid
@@ -63,9 +69,11 @@ class rate_limiter {
             $cache = \cache::make('mod_vrmakerspace', 'speechrate');
             $stamps = $cache->get($key);
             $stamps = is_array($stamps) ? $stamps : [];
-            $stamps = array_values(array_filter($stamps, fn($t) => (int) $t > $now - self::WINDOW));
-            if (count($stamps) >= self::LIMITS[$service]) {
-                throw new \moodle_exception('error_speechratelimit', 'mod_vrmakerspace');
+            $stamps = array_values(array_filter($stamps, fn($t) => (int) $t > $now - DAYSECS));
+            foreach ([self::WINDOW => self::LIMITS[$service]] + self::LONG_LIMITS[$service] as $window => $limit) {
+                if (count(array_filter($stamps, fn($t) => (int) $t > $now - $window)) >= $limit) {
+                    throw new \moodle_exception('error_speechratelimit', 'mod_vrmakerspace');
+                }
             }
             $stamps[] = $now;
             $cache->set($key, $stamps);

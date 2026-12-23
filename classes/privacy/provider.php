@@ -118,6 +118,9 @@ class provider implements
             'address' => 'privacy:metadata:pairpartner:address',
             'edits' => 'privacy:metadata:pairpartner:edits',
         ], 'privacy:metadata:pairpartner');
+        $collection->add_external_location_link('iceservers', [
+            'address' => 'privacy:metadata:iceservers:address',
+        ], 'privacy:metadata:iceservers');
         $collection->add_external_location_link('vrroomsync', [
             'fullname' => 'privacy:metadata:vrroomsync:fullname',
             'peerid' => 'privacy:metadata:vrroomsync:peerid',
@@ -425,7 +428,11 @@ class provider implements
             foreach ($userids as $userid) {
                 $authors = array_merge($authors, session_manager::author_ids((int)$userid, (int)$session->id));
             }
-            session_manager::remove_author_from_snapshots($session, $context, $authors);
+            foreach (session_manager::remove_author_from_snapshots($session, $context, $authors) as $version) {
+                if (CLI_SCRIPT) {
+                    mtrace(get_string('log_meshemptied', 'vrmakerspace', ['piece' => (int)$session->id, 'version' => $version]));
+                }
+            }
         }
     }
 

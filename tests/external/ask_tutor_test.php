@@ -236,14 +236,15 @@ final class ask_tutor_test extends \core_external\tests\externallib_testcase {
     }
 
     /**
-     * Only an outage marks the AI down for everyone; a refusal of one question (a 4xx) does not.
+     * Only an outage marks the AI down for everyone; a refusal of one question (a 4xx) does not, nor one
+     * student's own limit (429).
      */
     public function test_outage_or_refusal(): void {
         $this->resetAfterTest();
-        foreach ([null, -1, 0, 429, 500, 503] as $code) {
+        foreach ([null, -1, 0, 500, 503] as $code) {
             $this->assertTrue(\mod_vrmakerspace\local\tutorial::is_outage($code), var_export($code, true));
         }
-        foreach ([400, 401, 403, 404, 422] as $code) {
+        foreach ([400, 401, 403, 404, 422, 429] as $code) {
             $this->assertFalse(\mod_vrmakerspace\local\tutorial::is_outage($code), (string)$code);
         }
         $this->assertFalse(\mod_vrmakerspace\local\tutorial::ai_down());
@@ -462,5 +463,20 @@ final class ask_tutor_test extends \core_external\tests\externallib_testcase {
             $this->assertSame('error_tutorratelimit', $e->errorcode);
         }
         $this->assertNull($this->sent);
+    }
+
+    /**
+     * An answer has a greatest length, cut at the end of a sentence or a word: all of it may be spoken, at a cost.
+     */
+    public function test_answer_length(): void {
+        $most = \mod_vrmakerspace\local\tutorial::MAX_ANSWER_LENGTH;
+        $long = \mod_vrmakerspace\local\tutorial::clean_answer(str_repeat('Pull the clay out a little. ', 200));
+        $this->assertLessThanOrEqual($most, \core_text::strlen($long));
+        $this->assertStringEndsWith('Pull the clay out a little.', $long);
+        $words = \mod_vrmakerspace\local\tutorial::clean_answer(str_repeat('word ', 2000));
+        $this->assertLessThanOrEqual($most, \core_text::strlen($words));
+        $this->assertStringEndsWith(' word…', $words);
+        $this->assertSame($most, \core_text::strlen(\mod_vrmakerspace\local\tutorial::clean_answer(str_repeat('粘', 3000))));
+        $this->assertSame('Short.', \mod_vrmakerspace\local\tutorial::clean_answer('Short.'));
     }
 }

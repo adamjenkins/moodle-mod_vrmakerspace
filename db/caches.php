@@ -25,11 +25,11 @@
 defined('MOODLE_INTERNAL') || die();
 
 $definitions = [
-    // Recent speech-service calls per user, for \mod_vrmakerspace\speech\rate_limiter.
+    // The last day's speech-service calls per user, for \mod_vrmakerspace\speech\rate_limiter.
     'speechrate' => [
         'mode' => cache_store::MODE_APPLICATION,
         'simplekeys' => true,
-        'ttl' => 120,
+        'ttl' => 86400,
     ],
     // The tutor's latest answer per user and activity, so that only it can be spoken (tutor_speak).
     // An application cache keyed by user and course module, not a session cache: ask_tutor releases

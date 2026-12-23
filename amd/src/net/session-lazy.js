@@ -65,6 +65,7 @@ import Ajax from 'core/ajax';
 import Log from 'core/log';
 import {getStrings} from 'core/str';
 import {encode, decode} from 'vrroomruntime_builtin/live/codec';
+import {openNewest} from 'mod_vrmakerspace/net/openversion-lazy';
 import {FAILURE_STRING_KEYS, failure, failureText, shownFailure} from 'mod_vrmakerspace/failures-lazy';
 import {Emitter} from 'mod_vrmakerspace/net/emitter-lazy';
 import {createPairTransport} from 'mod_vrmakerspace/net/pairtransport-lazy';
@@ -139,7 +140,8 @@ const INDEX_EPOCH = 1767225600;
 const STRING_KEYS = Object.freeze([
     'status_solo', 'status_connecting', 'status_connected', 'status_waiting', 'status_reconnecting',
     'status_resyncing', 'status_full', 'status_failed', 'status_companionmissing', 'status_closed',
-    'studio_readonly', 'peerjoined', 'peerleft', 'status_companionold', 'status_lost', 'status_replaced',
+    'studio_readonly', 'olderversion', 'olderversion_none', 'peerjoined', 'peerleft',
+    'status_companionold', 'status_lost', 'status_replaced',
     ...FAILURE_STRING_KEYS,
 ]);
 
@@ -403,6 +405,8 @@ class Session extends Emitter {
         super();
         const c = config || {};
         this.config = c;
+        /** What to tell the user when an older version than the newest had to be opened, '' otherwise. */
+        this.openednote = '';
         this.engine = c.engine;
         if (this.engine && typeof this.engine.on === 'function') {
             this.engine.on('meshrefused', (detail) => this.emit('meshrefused', detail));
@@ -597,9 +601,14 @@ class Session extends Emitter {
         }
         const state = await callService('mod_vrmakerspace_get_session_state', {cmid: this.cmid, sessionid: this.sessionid});
         this.version = Number(state.version) || 0;
-        const url = this.config.snapshoturl || state.url || '';
-        const bytes = url ? await this.fetchSnapshot(url) : null;
-        await this.initEngine(bytes);
+        const opened = await openNewest(
+            {version: this.version, url: this.config.snapshoturl || state.url},
+            async(url) => this.initEngine(url ? await this.fetchSnapshot(url) : null),
+            (before) => callService('mod_vrmakerspace_get_session_state', {cmid: this.cmid, sessionid: this.sessionid, before})
+        );
+        if (opened.skipped) {
+            this.openednote = opened.version ? this.text('olderversion', opened.version) : this.text('olderversion_none');
+        }
         if (Number(state.status) === 1 || !state.cansculpt) {
             this.closed = true;
             this.role = 'detached';
@@ -1228,19 +1237,29 @@ class Session extends Emitter {
         this.emit('saving', {});
         let result;
         try {
-            const serialized = await this.engine.serialize(epoch);
-            const bytes = toBytes(serialized && serialized.bytes);
-            const engineseq = Number(serialized && serialized.seq);
-            // The confirmed state may have moved on between the request and the answer.
-            const roomseq = isFinite(engineseq) ? engineseq - offset : seq;
-            stampHeader(bytes, roomseq, epoch);
-            result = await callService('mod_vrmakerspace_save_snapshot', {
-                cmid: this.cmid,
-                sessionid: this.sessionid,
-                data: toBase64(bytes),
-                opcount: roomseq,
+            const upload = async(selections) => {
+                const serialized = await this.engine.serialize(epoch, selections);
+                const bytes = toBytes(serialized && serialized.bytes);
+                const engineseq = Number(serialized && serialized.seq);
+                // The confirmed state may have moved on between the request and the answer.
+                const roomseq = isFinite(engineseq) ? engineseq - offset : seq;
+                stampHeader(bytes, roomseq, epoch);
+                const saved = await callService('mod_vrmakerspace_save_snapshot', {
+                    cmid: this.cmid,
+                    sessionid: this.sessionid,
+                    data: toBase64(bytes),
+                    opcount: roomseq,
+                });
+                this.lastsavedseq = Math.max(this.lastsavedseq, roomseq);
+                return saved;
+            };
+            result = await upload(true).catch((error) => {
+                if (toError(error).errorcode !== 'snapshottoolarge') {
+                    throw error;
+                }
+                // Too large for this site: the piece matters more than what everybody has selected in it.
+                return upload(false);
             });
-            this.lastsavedseq = Math.max(this.lastsavedseq, roomseq);
         } catch (error) {
             const failed = toError(error);
             if (failed.errorcode === 'cannotsculpt') {

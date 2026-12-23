@@ -703,8 +703,11 @@ final class session_manager_test extends \advanced_testcase {
             'too many lists' => [$wrap(str_repeat('[1],', 200000))],
             'too many texts' => [$wrap(str_repeat('"ab",', 200000))],
             'too many objects' => [$wrap(str_repeat('{"a":1},', 1000))],
-            'too many numbers' => [$wrap('["u1","v",[' . rtrim(str_repeat('1,', 1500000), ',') . ']]')],
-            'too long when unpacked' => [$wrap('') . str_repeat(' ', 20000000)],
+            'a list with a gap' => [$wrap('["u1","v",[1,,2]]')],
+            'too many people' => [$wrap(str_repeat('["u1","v",[1]],', 4097))],
+            'a face of two corners' => ['{"v":[[1,0,0,0],[2,0,0,0]],"f":[[1,[1,2]]],"s":[]}'],
+            'a broken end' => ['{"v":[],"f":[],"s":[]'],
+            'something after the end' => [$wrap('') . str_repeat(' ', 20000000)],
             'too deep' => [$wrap(str_repeat('[', 50) . str_repeat(']', 50))],
             'too many points' => ['{"v":[' . rtrim(str_repeat('[1,0,0,0],', 20001), ',') . '],"f":[],"s":[]}'],
             'not JSON' => ['not a mesh'],
@@ -713,7 +716,7 @@ final class session_manager_test extends \advanced_testcase {
     }
 
     /**
-     * The largest mesh a studio can make is saved: 20,000 points and faces, and everything selected by several people.
+     * The largest mesh a studio can make is saved: 20,000 points and faces, and everything selected by a class of 30.
      */
     public function test_save_snapshot_accepts_the_largest_mesh(): void {
         $this->resetAfterTest();
@@ -727,12 +730,15 @@ final class session_manager_test extends \advanced_testcase {
             'v' => array_map(fn($id) => [$id, -0.12345, 0.12345, -0.39999], $ids),
             'f' => array_map(fn($n) => [$ids[$n], [$ids[$n], $ids[($n + 1) % 20000], $ids[($n + 2) % 20000],
                 $ids[($n + 3) % 20000]]], array_keys($ids)),
-            's' => [['u1', 'e', $edges], ['u2', 'e', $edges], ['u3', 'e', $edges], ['u4', 'e', $edges]],
+            's' => array_map(fn($n) => ['u' . $n, 'e', $edges], range(1, 30)),
         ]);
         $data = $this->generator()->snapshot_data_with_mesh($mesh, 'deflate-raw');
         $snapshot = session_manager::save_snapshot($session, $context, (int)$user->id, $data);
         $this->assertSame($data, session_manager::get_snapshot_file($snapshot, $context)->get_content());
-        $this->assertCount(1, session_manager::author_selections($data, ['u3']));
+        $this->assertSame([['e', $edges]], session_manager::author_selections($data, ['u3']));
+        $without = session_manager::snapshot_without_author($data, 'u3');
+        $this->assertSame([], session_manager::author_selections($without, ['u3']));
+        $this->assertSame([['e', $edges]], session_manager::author_selections($without, ['u30']));
     }
 
     /**
@@ -754,7 +760,7 @@ final class session_manager_test extends \advanced_testcase {
             $before = memory_get_usage();
             $results[$name] = $reader();
             $used = (int)round((memory_get_peak_usage() - $before) / 1048576);
-            $this->assertLessThan(32, $used, "$name: $used MB");
+            $this->assertLessThan(16, $used, "$name: $used MB");
         }
         $this->assertNull($results['grading page']);
         $this->assertSame([], $results['export']);
@@ -768,5 +774,83 @@ final class session_manager_test extends \advanced_testcase {
         // A piece of clay alone, the older format, has no mesh part to empty.
         $clay = $this->generator()->snapshot_data('clay', 1, 8, session_manager::SNAPSHOT_VERSION_CLAY);
         $this->assertNull(session_manager::snapshot_without_author($clay, 'u5'));
+    }
+
+    /**
+     * A file the studio itself wrote (tests/fixtures/studio-piece.vrsc: points, faces, three people's selections and a
+     * molecule) is saved, and read as it was written.
+     */
+    public function test_file_of_the_studio(): void {
+        $this->resetAfterTest();
+        [$course, $vrmakerspace, , $context] = $this->make_activity();
+        $user = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        $session = session_manager::get_or_create($vrmakerspace, 0, (int)$user->id);
+        $data = file_get_contents(__DIR__ . '/../fixtures/studio-piece.vrsc');
+        session_manager::save_snapshot($session, $context, (int)$user->id, $data);
+        $this->assertSame(4, \mod_vrmakerspace\local\molecule::from_snapshot($data)['atoms']);
+        [[$mode, $ids]] = session_manager::author_selections($data, ['u102']);
+        $this->assertSame(['e', 36], [$mode, count($ids)]);
+        $same = session_manager::snapshot_with_authors($data, fn(string $id) => $id === 'u102' ? 'u555' : $id);
+        $this->assertSame([[$mode, $ids]], session_manager::author_selections($same, ['u555']));
+        $back = session_manager::snapshot_with_authors($same, fn(string $id) => $id === 'u555' ? 'u102' : $id);
+        $start = 52 + session_manager::validate_snapshot($data)['gridlength'];
+        $this->assertSame(gzinflate(substr($data, $start)), gzinflate(substr($back, $start)));
+    }
+
+    /**
+     * A file no studio could open is refused, so that it cannot become the newest version of a group's piece: clay that
+     * does not unpack to one byte per voxel, or a part that goes on after its end.
+     */
+    public function test_save_snapshot_refuses_what_cannot_be_opened(): void {
+        global $DB;
+        $this->resetAfterTest();
+        [$course, $vrmakerspace, , $context] = $this->make_activity();
+        $user = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        $session = session_manager::get_or_create($vrmakerspace, 0, (int)$user->id);
+        $mesh = gzdeflate('{"v":[],"f":[],"s":[]}');
+        $grid = gzdeflate(str_repeat("\x7f", 512));
+        $file = fn(string $grid, string $mesh) => session_manager::SNAPSHOT_MAGIC . pack('vvvvvv', 2, 1, 8, 8, 8, 0)
+            . pack('gg', 0.004, 0.012) . pack('V', 1) . str_repeat("\0", 16) . pack('V', 4 + strlen($grid . $mesh))
+            . pack('V', strlen($grid)) . $grid . $mesh;
+        $broken = [
+            'junk for clay' => $file('grid', $mesh),
+            'too little clay' => $file(gzdeflate(str_repeat("\x7f", 511)), $mesh),
+            'too much clay' => $file(gzdeflate(str_repeat("\x7f", 50000000)), $mesh),
+            'junk for the mesh' => $file($grid, 'mesh'),
+            'more after the clay' => $file($grid . 'more', $mesh),
+            'more after the mesh' => $file($grid, $mesh . 'more'),
+        ];
+        foreach ($broken as $name => $data) {
+            try {
+                session_manager::save_snapshot($session, $context, (int)$user->id, $data);
+                $this->fail($name . ' was accepted');
+            } catch (\moodle_exception $e) {
+                $this->assertSame('snapshotinvalid', $e->errorcode, $name);
+            }
+        }
+        $this->assertSame(0, $DB->count_records('vrmakerspace_snapshots'));
+        session_manager::save_snapshot($session, $context, (int)$user->id, $file($grid, $mesh));
+        $this->assertSame(1, $DB->count_records('vrmakerspace_snapshots'));
+    }
+
+    /**
+     * A group that is not for activities (its members may not know of each other) gets no shared piece.
+     */
+    public function test_group_not_for_activities_has_no_piece(): void {
+        $this->resetAfterTest();
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course(['summary' => '']);
+        $vrmakerspace = $gen->create_module('vrmakerspace', ['course' => $course->id, 'workmode' => session_manager::MODE_GROUP]);
+        $cm = get_fast_modinfo($course)->get_cm($vrmakerspace->cmid);
+        $user = $gen->create_and_enrol($course, 'student');
+        $hidden = $gen->create_group(['courseid' => $course->id, 'visibility' => GROUPS_VISIBILITY_OWN, 'participation' => 0]);
+        $gen->create_group_member(['groupid' => $hidden->id, 'userid' => $user->id]);
+        $this->assertSame([], session_manager::get_user_groups($cm, (int)$user->id));
+        $this->assertNull(session_manager::get_or_create_for_user($vrmakerspace, $cm, (int)$user->id));
+        $old = session_manager::get_or_create($vrmakerspace, (int)$hidden->id, 0);
+        $this->assertFalse(session_manager::is_owner($old, (int)$user->id));
+        $open = $gen->create_group(['courseid' => $course->id]);
+        $gen->create_group_member(['groupid' => $open->id, 'userid' => $user->id]);
+        $this->assertSame([(int)$open->id], array_keys(session_manager::get_user_groups($cm, (int)$user->id)));
     }
 }

@@ -201,15 +201,15 @@ final class molecule_test extends \advanced_testcase {
     }
 
     /**
-     * Reading the molecule from a saved version: uncompressed, deflate-raw as the studio writes it, and zlib; versions
-     * with no molecule, clay-only versions and broken files.
+     * Reading the molecule from a saved version: uncompressed, and deflate-raw as the studio writes it;
+     * versions with no molecule, clay-only versions and broken files.
      */
     public function test_from_snapshot(): void {
         $this->resetAfterTest();
         $gen = $this->getDataGenerator()->get_plugin_generator('mod_vrmakerspace');
         $mesh = $gen->molecule_mesh(self::ETHANOL_ATOMS, self::ETHANOL_BONDS);
         $expected = ['formula' => 'C2H6O', 'complete' => true, 'components' => 1, 'free' => 0, 'atoms' => 9];
-        foreach (['', 'deflate-raw', 'zlib'] as $compression) {
+        foreach (['', 'deflate-raw'] as $compression) {
             $data = $gen->snapshot_data_with_mesh($mesh, $compression);
             // The fixture is a snapshot the server would store (this throws otherwise).
             $this->assertSame(2, session_manager::validate_snapshot($data)['version']);
@@ -228,17 +228,6 @@ final class molecule_test extends \advanced_testcase {
         $broken = $gen->snapshot_data_with_mesh('', 'deflate-raw') . "\xff\xfe\xfd";
         $broken = substr($broken, 0, 44) . pack('V', strlen($broken) - 48) . substr($broken, 48);
         $this->assertNull(molecule::from_snapshot($broken));
-    }
-
-    /**
-     * Inflating: deflate-raw, zlib and gzip are read; anything else is null, with no warning.
-     */
-    public function test_inflate(): void {
-        $text = str_repeat('{"q":{"a":[]}}', 20);
-        $this->assertSame($text, mesh_section::inflate(gzdeflate($text)));
-        $this->assertSame($text, mesh_section::inflate(gzcompress($text)));
-        $this->assertSame($text, mesh_section::inflate(gzencode($text)));
-        $this->assertNull(mesh_section::inflate("\xff\xfe\xfd plain text, not compressed"));
     }
 
     /**

@@ -73,10 +73,17 @@ class helper {
      * @param \stdClass $session the session row
      * @param \context_module $context the activity context
      * @param int $userid the user asking
+     * @param int $before a version: name the newest one before it; 0 for the newest of all
      * @return array see state_structure()
      */
-    public static function state(\stdClass $vrmakerspace, \stdClass $session, \context_module $context, int $userid): array {
-        $latest = session_manager::get_latest_snapshot((int)$session->id);
+    public static function state(
+        \stdClass $vrmakerspace,
+        \stdClass $session,
+        \context_module $context,
+        int $userid,
+        int $before = 0
+    ): array {
+        $latest = session_manager::get_latest_snapshot((int)$session->id, $before);
         return [
             'sessionid' => (int)$session->id,
             'connection' => session_manager::is_group_work($vrmakerspace) ? session_manager::connection($vrmakerspace) : '',
