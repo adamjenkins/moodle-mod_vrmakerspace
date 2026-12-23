@@ -195,17 +195,6 @@ const FAR = 1;
 const TINY = 1e-12;
 
 /**
- * The key of the bond between two atoms, as polymesh.edgeKey makes it.
- *
- * @param {number} a An atom id.
- * @param {number} b The other atom id.
- * @returns {string} `${lo}_${hi}` with lo < hi.
- */
-function bondKey(a, b) {
-    return a < b ? `${a}_${b}` : `${b}_${a}`;
-}
-
-/**
  * The two atoms of a bond key.
  *
  * @param {string} key The key.

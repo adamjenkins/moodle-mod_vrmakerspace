@@ -166,6 +166,18 @@ jobs:
         with:
           node-version: '22'
 
+      # Grunt lints amd/src only. The 3D engine (js/engine) is plain ES modules for a worker: Moodle's own rules, without
+      # those that meshes and file formats cannot keep (bit masks, loops over three axes, native promises) or that
+      # misread a function's name (a comment that begins with it, the rounding helpers R3 to R5).
+      - name: JavaScript lint (3D engine)
+        if: ${{ !cancelled() }}
+        working-directory: moodle
+        run: |
+          npx eslint --max-warnings 0 --env worker --parser-options=sourceType:module \
+            --rule '{"no-bitwise": 0, "complexity": 0, "max-depth": 0, "no-nested-ternary": 0, "promise/no-native": 0}' \
+            --rule '{"capitalized-comments": 0, "new-cap": 0, "quote-props": 0}' \
+            public/mod/vrmakerspace/js/engine
+
       # The clay and mesh engine, mesher, exporters, sync frames and mesh picking are plain ES modules
       # (js/engine/, amd/src/net/syncframes.js, amd/src/polypick.js) tested with Node's own test runner.
       - name: JavaScript tests

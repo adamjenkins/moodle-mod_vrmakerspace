@@ -995,7 +995,7 @@ class Topo {
             spokes.push(this.corner(g, v)[1]);
         }
         // Clockwise from the first face, when a hole ended the walk.
-        while (!closed) {
+        while (!closed) { // eslint-disable-line no-unmodified-loop-condition -- Each round takes a new face or ends it.
             const before = this.along(spokes[0], v);
             if (before.length === 0) {
                 break;
