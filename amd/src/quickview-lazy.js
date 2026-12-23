@@ -36,6 +36,7 @@ import Templates from 'core/templates';
 import {getString} from 'core/str';
 import {createEngineClient} from 'mod_vrmakerspace/engineclient-lazy';
 import {formulaParts} from 'mod_vrmakerspace/moltools-lazy';
+import {hoverDistance} from 'mod_vrmakerspace/molframe-lazy';
 
 /** Vertical field of view (degrees). */
 const FOV = 40;
@@ -45,6 +46,10 @@ const MAX_PIXEL_RATIO = 1.5;
 
 /** Largest version file fetched (bytes), as the studio. */
 const MAX_SNAPSHOT = 33554432;
+
+/** The backdrop, and the one for a molecule: white hydrogens and dark carbons both show on it (studio-lazy). */
+const BACKDROP = 0xc9ccd1;
+const MOL_BACKDROP = 0x8592a3;
 
 /** Zoom step of the buttons. */
 const ZOOM_STEP = 0.8;
@@ -161,7 +166,7 @@ const show = (body, workerurl, url) => {
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xc9ccd1);
+    scene.background = new THREE.Color(BACKDROP);
     const camera = new THREE.PerspectiveCamera(FOV, 4 / 3, 0.005, 20);
     camera.position.set(0, 0.15, 0.6);
     scene.add(new THREE.HemisphereLight(0xffffff, 0x5a5f66, 1.4));
@@ -199,7 +204,14 @@ const show = (body, workerurl, url) => {
         }
         box.getCenter(centre);
         box.getBoundingSphere(sphere);
-        const distance = Math.max(0.05, sphere.radius / Math.sin(THREE.MathUtils.degToRad(FOV / 2)) * 1.05);
+        const ball = engine.meshes().length || engine.poly.meshes().length ? null : engine.molview.sphere();
+        scene.background.set(ball ? MOL_BACKDROP : BACKDROP);
+        let distance = Math.max(0.05, sphere.radius / Math.sin(THREE.MathUtils.degToRad(FOV / 2)) * 1.05);
+        if (ball) {
+            // A molecule hovers and takes about two thirds of the height.
+            centre.fromArray(ball.centre);
+            distance = hoverDistance(ball.radius, FOV, camera.aspect, 1);
+        }
         controls.target.copy(centre);
         camera.position.set(centre.x, centre.y + distance * 0.35, centre.z + distance * 0.94);
         controls.update();
@@ -216,7 +228,10 @@ const show = (body, workerurl, url) => {
     };
     engine.on('chunks', onShape);
     engine.on('polymesh', onShape);
-    engine.on('molecule', (data) => showFormula(stage, data));
+    engine.on('molecule', (data) => {
+        showFormula(stage, data);
+        onShape();
+    });
     engine.on('error', (detail) => fail('quickview_failed', new Error(detail && detail.message)));
 
     const resize = () => {
@@ -226,6 +241,9 @@ const show = (body, workerurl, url) => {
             renderer.setSize(width, height, false);
             camera.aspect = width / height;
             camera.updateProjectionMatrix();
+            if (!touched) {
+                frame();
+            }
         }
     };
     const observer = new ResizeObserver(resize);

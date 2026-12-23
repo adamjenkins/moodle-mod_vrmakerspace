@@ -30,6 +30,7 @@
  */
 
 import {ELEMENT_DATA, MAX_ATOMS, MOL_SCALE} from 'mod_vrmakerspace/moltools-lazy';
+import {sphereOf} from 'mod_vrmakerspace/molframe-lazy';
 
 /** Ball radius in ball-and-stick, times the van der Waals radius. */
 const BALL_SHARE = 0.25;
@@ -70,7 +71,8 @@ const SHAKE_REACH = 0.006;
  *
  * @param {Object} THREE The three.js module.
  * @param {Object} parent THREE.Group of the sculpture-local frame.
- * @returns {Object} {setData(data), setStyle(style), style (getter), setSelected(id), pick(raycaster), meshes(), dispose()}
+ * @returns {Object} {setData(data), setStyle(style), style (getter), setSelected(id), pick(raycaster), sphere(), meshes(),
+ *     dispose()}
  */
 export const createMolView = (THREE, parent) => {
     const group = new THREE.Group();
@@ -449,6 +451,13 @@ export const createMolView = (THREE, parent) => {
             });
             return best;
         },
+
+        /**
+         * The ball round the atoms as they are drawn, in the piece's frame.
+         *
+         * @returns {{centre: number[], radius: number}|null} null without atoms
+         */
+        sphere: () => sphereOf(drawn.values()),
 
         /**
          * The meshes drawn, for bounds and raycasting; the array is new each time.

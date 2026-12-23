@@ -91,6 +91,13 @@ const PLACE_DISTANCE = 0.45;
 const PLACE_DROP = 0.25;
 const PLACE_LOWEST = 0.3;
 
+/**
+ * A molecule hovers, with no table under it: a little higher, and as far off as its nearest atom is still this far from
+ * the face (m).
+ */
+const MOL_PLACE_DROP = 0.2;
+const MOL_PLACE_CLEAR = 0.3;
+
 /** Trigger value that starts a stroke, and the value below which it ends. */
 const TRIGGER_ON = 0.1;
 const TRIGGER_OFF = 0.05;
@@ -1176,8 +1183,10 @@ export const createXrStudio = (options = {}) => {
             forward.set(0, 0, -1);
         }
         forward.normalize();
-        tmpposition.copy(headposition).addScaledVector(forward, PLACE_DISTANCE);
-        tmpposition.y = Math.max(PLACE_LOWEST, headposition.y - PLACE_DROP);
+        const ball = typeof options.hovering === 'function' ? options.hovering() : null;
+        tmpposition.copy(headposition).addScaledVector(forward,
+            ball ? Math.max(PLACE_DISTANCE, ball.radius + MOL_PLACE_CLEAR) : PLACE_DISTANCE);
+        tmpposition.y = Math.max(PLACE_LOWEST, headposition.y - (ball ? MOL_PLACE_DROP : PLACE_DROP));
         // The sculpture's front (+z) faces the person.
         tmpquaternion.setFromAxisAngle(yaxis, Math.atan2(-forward.x, -forward.z));
         target.compose(tmpposition, tmpquaternion, root.scale);

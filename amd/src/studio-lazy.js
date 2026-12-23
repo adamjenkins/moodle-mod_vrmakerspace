@@ -42,6 +42,7 @@ import {createModelTools} from 'mod_vrmakerspace/modeltools-lazy';
 import {attach as attachDesktop} from 'mod_vrmakerspace/desktopinput-lazy';
 import {attach as attachModelInput} from 'mod_vrmakerspace/modelinput-lazy';
 import {createMolTools, targetStatus} from 'mod_vrmakerspace/moltools-lazy';
+import {createFollow, hoverDistance} from 'mod_vrmakerspace/molframe-lazy';
 import {MOLKEY_STRING_KEYS} from 'mod_vrmakerspace/molkeys-lazy';
 import {attach as attachMolInput} from 'mod_vrmakerspace/molinput-lazy';
 import {MOLECULE_STRING_KEYS} from 'mod_vrmakerspace/vrpalette-lazy';
@@ -109,11 +110,12 @@ const MOL_BACKDROP = ['#8a96a8', '#8592a3', '#808d9e'];
 /** The molecules floor: drawn darker than the backdrop, as the studio lights brighten it. */
 const MOL_FLOOR = '#74808f';
 
-/** The molecules turntable top. */
-const MOL_TABLE = 0x7a8798;
-
 /** The backdrop in the headset while building molecules. */
 const XR_MOL_BACKGROUND = new THREE.Color(0x8592a3);
+
+/** Where the first atom can go, while there is none: a see-through ball in a ring, in the middle of the view (radii, m). */
+const START_BALL = 0.016;
+const START_RING = 0.026;
 
 /** Where the camera starts when the studio opens, times its resting distance. */
 const SETTLE_FROM = 1.5;
@@ -563,17 +565,21 @@ const buildView = (canvas) => {
         renderer, scene, camera, sculptureRoot, material, backdrop, molbackdrop,
 
         /**
-         * Dress the studio for molecules (a mid blue-grey floor and turntable) or for clay and shapes.
+         * Dress the studio for molecules (a molecule hovers: no turntable, and no floor on a screen) or for clay and shapes.
          *
-         * @param {boolean} on Whether molecules are being built.
+         * @param {boolean} on Whether a molecule is shown or built.
+         * @param {boolean} inVr Whether the headset shows the studio: there a floor stays under the feet, in blue-grey.
          */
-        setMoleculeLook: (on) => {
+        setMoleculeLook: (on, inVr) => {
             const map = on ? molfloortexture : floortexture;
             if (floormaterial.map !== map) {
                 floormaterial.map = map;
                 floormaterial.needsUpdate = true;
             }
-            tablematerial.color.setHex(on ? MOL_TABLE : 0xeef1f4);
+            [column, table, pieceshadow, floorshadow].forEach((mesh) => {
+                mesh.visible = !on;
+            });
+            floor.visible = !on || inVr;
         },
 
         /** Free the GPU resources of the view. */
@@ -820,6 +826,55 @@ export const createStand = (THREE, scene) => {
 };
 
 /**
+ * The place of the first atom, while there is none: a see-through ball in a ring that faces the viewer. It takes no
+ * clicks: an atom can go anywhere.
+ *
+ * @param {Object} THREE three.js.
+ * @param {Object} parent THREE.Group of the piece's frame.
+ * @returns {Object} {show(on), face(viewer: THREE.Vector3 in the piece's frame), dispose()}
+ */
+export const createStartPlace = (THREE, parent) => {
+    const group = new THREE.Group();
+    group.name = 'vrmakerspace-startplace';
+    const ballmaterial = new THREE.MeshBasicMaterial({color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false});
+    const ringmaterial = new THREE.MeshBasicMaterial({color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false});
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(START_BALL, 32, 20), ballmaterial);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(START_RING, START_RING * 0.05, 10, 64), ringmaterial);
+    group.add(ball, ring);
+    group.visible = false;
+    parent.add(group);
+    const up = new THREE.Vector3(0, 0, 1);
+    const way = new THREE.Vector3();
+    return {
+        /**
+         * Show it, or not.
+         *
+         * @param {boolean} on
+         */
+        show: (on) => {
+            group.visible = on;
+        },
+
+        /**
+         * Per frame: the ring faces the viewer.
+         *
+         * @param {Object} viewer THREE.Vector3 in the piece's frame.
+         */
+        face: (viewer) => {
+            if (group.visible && viewer.lengthSq() > 0) {
+                ring.quaternion.setFromUnitVectors(up, way.copy(viewer).normalize());
+            }
+        },
+
+        /** Free the GPU resources. */
+        dispose: () => {
+            parent.remove(group);
+            [ball.geometry, ring.geometry, ballmaterial, ringmaterial].forEach((each) => each.dispose());
+        },
+    };
+};
+
+/**
  * How much of the top of the 3D view the docked tool bar covers, in CSS pixels (0 while it is not docked over it).
  *
  * @param {HTMLElement} root Studio root.
@@ -843,6 +898,24 @@ export const coveredHeight = (root, canvas, height) => {
 };
 
 /**
+ * How much of the bottom of the 3D view the phone's tool tray covers, in CSS pixels (0 where there is none).
+ *
+ * @param {HTMLElement} root Studio root.
+ * @param {HTMLElement} canvas The 3D view.
+ * @param {number} height The view's height.
+ * @returns {number}
+ */
+export const trayHeight = (root, canvas, height) => {
+    const tray = root.querySelector('.mod_vrmakerspace-tray');
+    const box = tray ? tray.getBoundingClientRect() : null;
+    const view = canvas.getBoundingClientRect();
+    if (!box || box.height <= 0 || box.top <= view.top || box.top >= view.bottom || box.bottom < view.bottom - 1) {
+        return 0;
+    }
+    return Math.min(view.bottom - box.top, height * MAX_COVERED);
+};
+
+/**
  * Keep the whole piece in the desktop view: after a change that takes it out of the frame, the camera eases back
  * (never in) until it fits again.
  *
@@ -850,13 +923,17 @@ export const coveredHeight = (root, canvas, height) => {
  * @param {Object} camera THREE.PerspectiveCamera.
  * @param {Object} sculptureRoot THREE.Group holding the piece (and the others' presence, which is left out).
  * @param {Function} visible The part of the view's height not covered by the tool bar (0..1); 1 by default.
- * @returns {Object} {check(controls), update(controls)}
+ * @returns {Object} {bounds(), check(controls), hover(controls, ball, dt, hold), leave(controls), fresh(), settle(controls),
+ *     update(controls)}
  */
 export const createFramer = (THREE, camera, sculptureRoot, visible = () => 1) => {
     const box = new THREE.Box3();
     const sphere = new THREE.Sphere();
     const offset = new THREE.Vector3();
     let ease = null;
+    const follow = createFollow({still: typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches});
+    const middle = new THREE.Vector3();
     /**
      * The box round the piece, in world space: its solid surfaces only (no wireframes, markers or see-through
      * helpers, and nothing of the others' presence), vertex by vertex.
@@ -908,6 +985,56 @@ export const createFramer = (THREE, camera, sculptureRoot, visible = () => 1) =>
                     start: performance.now()};
             }
         },
+
+        /**
+         * Per frame, while a molecule hovers: follow it softly (molframe-lazy), so that it takes about two thirds of the
+         * free height.
+         *
+         * @param {Object|null} controls The view's OrbitControls.
+         * @param {Object|null} ball The ball round the molecule in the piece's frame, null without one.
+         * @param {number} dt Seconds since the last frame.
+         * @param {boolean} hold Whether the student holds something.
+         */
+        hover: (controls, ball, dt, hold) => {
+            if (!controls) {
+                return;
+            }
+            ease = null;
+            middle.fromArray(ball ? ball.centre : [0, 0, 0]);
+            sculptureRoot.localToWorld(middle);
+            const away = hoverDistance(ball ? ball.radius : 0, camera.fov, camera.aspect || 1, visible());
+            const next = follow.step(dt, {distance: camera.position.distanceTo(controls.target), target: controls.target.toArray()},
+                {distance: Math.min(controls.maxDistance, Math.max(controls.minDistance, away)), target: middle.toArray()}, hold);
+            if (next) {
+                offset.copy(camera.position).sub(controls.target).setLength(next.distance);
+                controls.target.fromArray(next.target);
+                camera.position.copy(controls.target).add(offset);
+            }
+        },
+
+        /**
+         * The molecule's view is over (another way of making): look at the middle of the piece again, from where a piece
+         * on its stand is seen whole.
+         *
+         * @param {Object|null} controls The view's OrbitControls.
+         */
+        leave: (controls) => {
+            follow.reset();
+            if (!controls) {
+                return;
+            }
+            offset.copy(camera.position).sub(controls.target);
+            sculptureRoot.getWorldPosition(controls.target);
+            camera.position.copy(controls.target).add(offset);
+            const distance = offset.length();
+            const rest = Math.hypot(CAMERA_SIDE, CAMERA_RISE, CAMERA_DISTANCE);
+            if (distance < rest) {
+                ease = {from: distance, to: rest, start: performance.now()};
+            }
+        },
+
+        /** Another molecule: the view may follow again, whatever the student did with it before. */
+        fresh: () => follow.reset(),
 
         /**
          * On arrival: start a little further out and settle in, so the studio opens with a gentle move. Not when the
@@ -1176,12 +1303,47 @@ const run = (root, config, strings, extra) => {
     const framer = createFramer(THREE, camera, sculptureRoot, () => viewport.visible);
     // The glass stand follows the piece, whoever changes it.
     const stand = createStand(THREE, scene);
-    const standtimer = window.setInterval(() => stand.update(framer.bounds()), STAND_TICK);
+    const startplace = createStartPlace(THREE, sculptureRoot);
+    /** Whether a molecule hovers in the view now (setHovering()), and what the student holds. */
+    const hover = {on: false, held: false, empty: true};
+
+    /**
+     * Whether the view shows a molecule and nothing else: while molecules are being built, and for someone who only
+     * looks, when the piece is one.
+     *
+     * @returns {boolean}
+     */
+    const isMolecular = () => {
+        if (!readonly) {
+            return method === 'molecule';
+        }
+        return !!engine.molview && engine.molview.meshes().length > 0 && engine.meshes().length === 0
+            && !(engine.poly && engine.poly.meshes().length > 0);
+    };
+
+    /** The stand follows the piece; a molecule hovers and has none. */
+    const updateStand = () => stand.update(hover.on ? null : framer.bounds());
+
+    /** The student pressed something, or let go: the view holds still meanwhile. */
+    const onHold = () => {
+        hover.held = true;
+    };
+    const onRelease = () => {
+        hover.held = false;
+    };
+    window.addEventListener('pointerdown', onHold, true);
+    window.addEventListener('pointerup', onRelease, true);
+    window.addEventListener('pointercancel', onRelease, true);
+    const standtimer = window.setInterval(() => dress(), STAND_TICK);
     let frametimer = null;
     /** After a change: once the engine has drawn it, keep the whole piece in view. */
     const frameSoon = () => {
         window.clearTimeout(frametimer);
-        frametimer = window.setTimeout(() => framer.check(desktop ? desktop.controls : null), FRAME_DELAY);
+        frametimer = window.setTimeout(() => {
+            if (!hover.on) {
+                framer.check(desktop ? desktop.controls : null);
+            }
+        }, FRAME_DELAY);
     };
     if (!readonly) {
         countChanges(session, () => {
@@ -1277,9 +1439,29 @@ const run = (root, config, strings, extra) => {
      */
     const backdropNow = (inVr) => {
         if (inVr) {
-            return method === 'molecule' ? XR_MOL_BACKGROUND : XR_BACKGROUND;
+            return isMolecular() ? XR_MOL_BACKGROUND : XR_BACKGROUND;
         }
-        return method === 'molecule' ? view.molbackdrop : view.backdrop;
+        return isMolecular() ? view.molbackdrop : view.backdrop;
+    };
+
+    /** The room for a molecule that hovers, or for a piece on its turntable; and the place of the first atom. */
+    const dress = () => {
+        const on = isMolecular();
+        const empty = !engine.molview || engine.molview.meshes().length === 0;
+        if (on && empty && !hover.empty) {
+            framer.fresh();
+        }
+        hover.empty = empty;
+        startplace.show(on && empty && !readonly);
+        const inVr = !!(xr && xr.active);
+        view.setMoleculeLook(on, inVr);
+        scene.background = backdropNow(inVr);
+        if (on !== hover.on) {
+            hover.on = on;
+            framer.leave(on || !desktop ? null : desktop.controls);
+            resize();
+        }
+        updateStand();
     };
 
     /** Show the ring on the picked atom or bond, in Molecules. */
@@ -1346,8 +1528,7 @@ const run = (root, config, strings, extra) => {
         }
         // The tips and the pictures of Clay and Shapes do not fit Molecules: styles.css hides them.
         root.classList.toggle('mod_vrmakerspace-method-molecule', method === 'molecule');
-        view.setMoleculeLook(method === 'molecule');
-        scene.background = backdropNow(inVr);
+        dress();
         if (engine.poly && !inVr) {
             engine.poly.setShowEditing(modelling);
         }
@@ -1768,9 +1949,7 @@ const run = (root, config, strings, extra) => {
             molinput.data();
         }
         toolbar.showMolecule(data);
-        // The molecule is laid out again at every step: the stand follows at once, not on its next tick, so no atom is
-        // ever seen through the disc for a moment (owner, 2026-12-22).
-        stand.update(framer.bounds());
+        dress();
     }));
     unsubscribers.push(engine.on('meshrefused', (detail) => {
         if (detail && detail.reason) {
@@ -1798,9 +1977,11 @@ const run = (root, config, strings, extra) => {
         renderer.setSize(width, height, false);
         camera.aspect = width / height;
         const covered = coveredHeight(root, canvas, height);
-        viewport.visible = (height - covered) / height;
-        if (covered > 0) {
-            camera.setViewOffset(width, height, 0, -covered / 2, width, height);
+        // A molecule hovers in the middle of what is free: between the bar and, on a phone, the tray.
+        const tray = hover.on ? Math.min(trayHeight(root, canvas, height), height * MAX_COVERED - covered) : 0;
+        viewport.visible = (height - covered - tray) / height;
+        if (covered > 0 || tray > 0) {
+            camera.setViewOffset(width, height, 0, (tray - covered) / 2, width, height);
         } else {
             camera.clearViewOffset();
         }
@@ -1812,6 +1993,10 @@ const run = (root, config, strings, extra) => {
     if (bar) {
         // More and Less, a wrap to a second row, and the bar's move into the view change what it covers.
         observer.observe(bar);
+    }
+    const phonetray = root.querySelector('.mod_vrmakerspace-tray');
+    if (phonetray) {
+        observer.observe(phonetray);
     }
     resize();
 
@@ -1878,6 +2063,9 @@ const run = (root, config, strings, extra) => {
         } else if (desktop) {
             desktop.update(dt);
             framer.update(desktop.controls);
+            if (hover.on) {
+                framer.hover(desktop.controls, engine.molview.sphere(), dt, hover.held);
+            }
             if (modelinput) {
                 modelinput.update(dt);
             }
@@ -1887,6 +2075,7 @@ const run = (root, config, strings, extra) => {
         }
         (xr && xr.active ? renderer.xr.getCamera() : camera).getWorldPosition(viewer);
         const viewerlocal = sculptureRoot.worldToLocal(viewer);
+        startplace.face(viewerlocal);
         if (tutorialon) {
             updateTutorial(dt, tutorviewer.copy(viewerlocal));
         }
@@ -1980,6 +2169,10 @@ const run = (root, config, strings, extra) => {
             guide.dispose();
             window.clearInterval(standtimer);
             stand.dispose();
+            startplace.dispose();
+            window.removeEventListener('pointerdown', onHold, true);
+            window.removeEventListener('pointerup', onRelease, true);
+            window.removeEventListener('pointercancel', onRelease, true);
             unsubscribers.forEach((off) => off());
             document.removeEventListener('fullscreenchange', onFullscreenChange);
             root.removeEventListener('keydown', onKeyDown);
@@ -2135,7 +2328,9 @@ const run = (root, config, strings, extra) => {
             keyroot: root,
             target: [0, SCULPTURE_HEIGHT, 0],
         });
-        framer.settle(desktop.controls);
+        if (!hover.on) {
+            framer.settle(desktop.controls);
+        }
         if (modeltools) {
             modelinput = attachModelInput({
                 THREE: THREE,
@@ -2179,6 +2374,7 @@ const run = (root, config, strings, extra) => {
             scene: scene,
             camera: camera,
             sculptureRoot: sculptureRoot,
+            hovering: () => (hover.on ? engine.molview.sphere() || {centre: [0, 0, 0], radius: 0} : null),
             tools: tools,
             model: modeltools,
             molecule: moltools,
