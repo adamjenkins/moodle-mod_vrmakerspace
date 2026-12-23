@@ -669,4 +669,104 @@ final class session_manager_test extends \advanced_testcase {
         }
         $this->assertSame(0, $DB->count_records('vrmakerspace_snapshots', ['sessionid' => $session->id]));
     }
+
+    /**
+     * A mesh section no studio can have written is refused when it is saved, and nothing is stored.
+     *
+     * @param string $mesh the mesh document
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('impossible_mesh_provider')]
+    public function test_save_snapshot_refuses_impossible_mesh(string $mesh): void {
+        global $DB;
+        $this->resetAfterTest();
+        [$course, $vrmakerspace, , $context] = $this->make_activity();
+        $user = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        $session = session_manager::get_or_create($vrmakerspace, 0, (int)$user->id);
+        $data = $this->generator()->snapshot_data_with_mesh($mesh, 'deflate-raw');
+        try {
+            session_manager::save_snapshot($session, $context, (int)$user->id, $data);
+            $this->fail('The file was accepted');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('snapshotinvalid', $e->errorcode);
+        }
+        $this->assertSame(0, $DB->count_records('vrmakerspace_snapshots'));
+    }
+
+    /**
+     * Mesh documents outside what a piece can hold.
+     *
+     * @return array
+     */
+    public static function impossible_mesh_provider(): array {
+        $wrap = fn(string $rows) => '{"v":[],"f":[],"s":[' . rtrim($rows, ',') . ']}';
+        return [
+            'too many lists' => [$wrap(str_repeat('[1],', 200000))],
+            'too many texts' => [$wrap(str_repeat('"ab",', 200000))],
+            'too many objects' => [$wrap(str_repeat('{"a":1},', 1000))],
+            'too many numbers' => [$wrap('["u1","v",[' . rtrim(str_repeat('1,', 1500000), ',') . ']]')],
+            'too long when unpacked' => [$wrap('') . str_repeat(' ', 20000000)],
+            'too deep' => [$wrap(str_repeat('[', 50) . str_repeat(']', 50))],
+            'too many points' => ['{"v":[' . rtrim(str_repeat('[1,0,0,0],', 20001), ',') . '],"f":[],"s":[]}'],
+            'not JSON' => ['not a mesh'],
+            'no selections' => ['{"v":[],"f":[]}'],
+        ];
+    }
+
+    /**
+     * The largest mesh a studio can make is saved: 20,000 points and faces, and everything selected by several people.
+     */
+    public function test_save_snapshot_accepts_the_largest_mesh(): void {
+        $this->resetAfterTest();
+        [$course, $vrmakerspace, , $context] = $this->make_activity();
+        $user = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        $session = session_manager::get_or_create($vrmakerspace, 0, (int)$user->id);
+        $base = 9007199254000000;
+        $ids = range($base, $base + 19999);
+        $edges = array_merge($ids, $ids, $ids, $ids);
+        $mesh = json_encode([
+            'v' => array_map(fn($id) => [$id, -0.12345, 0.12345, -0.39999], $ids),
+            'f' => array_map(fn($n) => [$ids[$n], [$ids[$n], $ids[($n + 1) % 20000], $ids[($n + 2) % 20000],
+                $ids[($n + 3) % 20000]]], array_keys($ids)),
+            's' => [['u1', 'e', $edges], ['u2', 'e', $edges], ['u3', 'e', $edges], ['u4', 'e', $edges]],
+        ]);
+        $data = $this->generator()->snapshot_data_with_mesh($mesh, 'deflate-raw');
+        $snapshot = session_manager::save_snapshot($session, $context, (int)$user->id, $data);
+        $this->assertSame($data, session_manager::get_snapshot_file($snapshot, $context)->get_content());
+        $this->assertCount(1, session_manager::author_selections($data, ['u3']));
+    }
+
+    /**
+     * A stored file that would take too much memory is not decoded by any of its readers, and the mesh part of it is
+     * emptied when people are taken out; the clay stays.
+     */
+    public function test_overfull_mesh_is_not_decoded(): void {
+        $this->resetAfterTest();
+        $data = $this->generator()->snapshot_data_with_mesh($this->generator()->overfull_mesh('u5'), 'deflate-raw');
+        $readers = [
+            'grading page' => fn() => \mod_vrmakerspace\local\molecule::from_snapshot($data),
+            'export' => fn() => session_manager::author_selections($data, ['u5']),
+            'deletion' => fn() => session_manager::snapshot_without_author($data, 'u5'),
+        ];
+        $results = [];
+        foreach ($readers as $name => $reader) {
+            gc_collect_cycles();
+            memory_reset_peak_usage();
+            $before = memory_get_usage();
+            $results[$name] = $reader();
+            $used = (int)round((memory_get_peak_usage() - $before) / 1048576);
+            $this->assertLessThan(32, $used, "$name: $used MB");
+        }
+        $this->assertNull($results['grading page']);
+        $this->assertSame([], $results['export']);
+        $header = session_manager::validate_snapshot($results['deletion']);
+        $start = session_manager::SNAPSHOT_HEADER_SIZE + session_manager::SNAPSHOT_GRID_LENGTH_SIZE;
+        $this->assertSame(
+            substr($data, $start, $header['gridlength']),
+            substr($results['deletion'], $start, $header['gridlength'])
+        );
+        $this->assertSame('{"v":[],"f":[],"s":[]}', gzinflate(substr($results['deletion'], $start + $header['gridlength'])));
+        // A piece of clay alone, the older format, has no mesh part to empty.
+        $clay = $this->generator()->snapshot_data('clay', 1, 8, session_manager::SNAPSHOT_VERSION_CLAY);
+        $this->assertNull(session_manager::snapshot_without_author($clay, 'u5'));
+    }
 }

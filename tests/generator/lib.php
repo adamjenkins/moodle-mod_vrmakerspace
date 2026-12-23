@@ -122,6 +122,34 @@ class mod_vrmakerspace_generator extends testing_module_generator {
     }
 
     /**
+     * The mesh document of a file nobody can draw: its selections are 700,000 lists of one number, far more than a piece
+     * can hold, which take little room in a file and much more in memory.
+     *
+     * @param string $author the author id of a selection that comes first, '' for none
+     * @return string JSON
+     */
+    public function overfull_mesh(string $author = ''): string {
+        $first = $author === '' ? '' : '["' . $author . '","f",[1]],';
+        return '{"v":[],"f":[],"s":[' . $first . rtrim(str_repeat('[1],', 700000), ',') . ']}';
+    }
+
+    /**
+     * Put bytes into a saved version without any check, as if they had been stored before a check existed or came with
+     * a restored course.
+     *
+     * @param stdClass $snapshot the vrmakerspace_snapshots row
+     * @param context_module $context the activity's context
+     * @param string $data the bytes
+     */
+    public function replace_file(stdClass $snapshot, context_module $context, string $data): void {
+        $file = session_manager::get_snapshot_file($snapshot, $context);
+        $record = ['contextid' => $context->id, 'component' => 'mod_vrmakerspace', 'filearea' => session_manager::FILEAREA,
+            'itemid' => $snapshot->id, 'filepath' => $file->get_filepath(), 'filename' => $file->get_filename()];
+        $file->delete();
+        get_file_storage()->create_file_from_string($record, $data);
+    }
+
+    /**
      * The mesh document of a piece holding a molecule and nothing else (the engine's serializeDoc(), MOLECULES-CONTRACT
      * §3).
      *

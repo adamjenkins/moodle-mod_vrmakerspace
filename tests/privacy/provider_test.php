@@ -310,6 +310,37 @@ final class provider_test extends provider_testcase {
     }
 
     /**
+     * A version whose mesh part cannot be read stops neither an export nor a deletion: its mesh part is emptied, and the
+     * person's selection is taken out of the other versions.
+     */
+    public function test_unreadable_version_does_not_stop_requests(): void {
+        $team = \context_module::instance($this->team->cmid);
+        $maker = $this->getDataGenerator()->get_plugin_generator('mod_vrmakerspace');
+        $alice = 'u' . $this->alice->id;
+        $versions = array_values(session_manager::get_snapshots((int)$this->groupsession->id));
+        $maker->replace_file(
+            $versions[0],
+            $team,
+            $maker->snapshot_data_with_mesh($maker->overfull_mesh($alice), 'deflate-raw')
+        );
+        $maker->replace_file($versions[1], $team, $maker->snapshot_data_with_mesh(
+            '{"v":[],"f":[],"s":[["' . $alice . '","f",[1]],["u' . $this->bob->id . '","f",[2]]]}'
+        ));
+
+        $this->export_context_data_for_user((int)$this->alice->id, $team, 'mod_vrmakerspace');
+        $data = writer::with_context($team)->get_data();
+        $this->assertSame([(int)$versions[1]->version => [['f', [1]]]], $data->pieces[0]->yourselections);
+
+        provider::delete_data_for_user(new approved_contextlist($this->alice, 'mod_vrmakerspace', [$team->id]));
+        $content = session_manager::get_snapshot_file($versions[0], $team)->get_content();
+        $header = session_manager::validate_snapshot($content);
+        $this->assertSame('{"v":[],"f":[],"s":[]}', gzinflate(substr($content, 52 + $header['gridlength'])));
+        $content = session_manager::get_snapshot_file($versions[1], $team)->get_content();
+        $this->assertStringNotContainsString($alice, $content);
+        $this->assertStringContainsString('u' . $this->bob->id, $content);
+    }
+
+    /**
      * A compressed mesh section is rewritten compressed.
      */
     public function test_snapshot_without_author_compressed(): void {

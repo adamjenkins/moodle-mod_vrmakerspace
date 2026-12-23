@@ -342,6 +342,7 @@ $string['moltask_done'] = 'Done: your molecule is {$a}.';
 $string['moltask_notyet'] = 'Not yet: your molecule is {$a}.';
 $string['moltask_parts'] = 'Join everything into one molecule: there are {$a} separate pieces. To bond two pieces, click an empty spot (so no element is chosen), then click an atom in one piece and an atom in the other; a hydrogen makes way if an atom is full. In VR, grip one atom, then the other.';
 $string['moltray'] = 'Atoms';
+$string['molunreadable'] = 'This version cannot be read';
 $string['molview_ball'] = 'Ball and stick';
 $string['molview_space'] = 'Space filling';
 $string['mshape_cone'] = 'Cone';

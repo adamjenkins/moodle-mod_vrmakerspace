@@ -120,9 +120,6 @@ class session_manager {
     /** @var int The snapshot format version the studio writes: clay and mesh. */
     public const SNAPSHOT_VERSION = 2;
 
-    /** @var int The largest mesh section read back from a snapshot, in bytes (polymesh.js MAX_DOC_BYTES). */
-    public const MAX_MESH_JSON = 67108864;
-
     /** @var int The older snapshot format version, clay only. */
     public const SNAPSHOT_VERSION_CLAY = 1;
 
@@ -488,8 +485,8 @@ class session_manager {
      * number the data reflects; 28 16 bytes epoch; 44 u32 payload length (file length - 48).
      *
      * The payload of version 1 is the grid section alone. The payload of version 2 is u32 grid length,
-     * the grid section, then the mesh section (the rest, which the studio parses strictly when it reads
-     * the file). An uncompressed grid section holds exactly one byte per voxel.
+     * the grid section, then the mesh section (the rest, which mesh_section reads and the studio parses
+     * strictly). An uncompressed grid section holds exactly one byte per voxel.
      *
      * @param string $data the snapshot bytes
      * @return array the header: version, flags, nx, ny, nz, voxel, band, seq, epoch, length, gridlength
@@ -541,8 +538,9 @@ class session_manager {
      * Save a new version of a session's piece.
      *
      * The caller has checked can_make(). The data is checked here: not over the size limit, and a
-     * valid "VRSC" header (validate_snapshot()). The version's operation count is the header's
-     * sequence number: the number of confirmed edits the data reflects.
+     * valid "VRSC" header (validate_snapshot()) and a mesh part the studio can have written (mesh_section).
+     * The version's operation count is the header's sequence number: the number of confirmed edits the data
+     * reflects.
      *
      * Data identical to the latest version (both partners of a pair pressing Save, or an autosave with
      * nothing new) does not make a new version: the latest one is returned.
@@ -567,6 +565,9 @@ class session_manager {
             throw new \moodle_exception('snapshottoolarge', 'mod_vrmakerspace', '', display_size(self::max_snapshot_size()));
         }
         $header = self::validate_snapshot($data);
+        if (mesh_section::is_unreadable($data)) {
+            throw new \moodle_exception('snapshotinvalid', 'mod_vrmakerspace');
+        }
 
         $latest = self::get_latest_snapshot((int)$session->id);
         if ($latest) {
@@ -716,30 +717,6 @@ class session_manager {
     }
 
     /**
-     * The mesh document of a snapshot.
-     *
-     * @param string $data the snapshot
-     * @return array|null [the document, whether the mesh was compressed, the grid's length], or null when unreadable
-     */
-    private static function mesh_document(string $data): ?array {
-        if (strlen($data) < 52 || unpack('v', $data, 4)[1] !== self::SNAPSHOT_VERSION) {
-            return null;
-        }
-        $compressed = (unpack('v', $data, 6)[1] & 1) === 1;
-        $gridlength = unpack('V', $data, 48)[1];
-        $mesh = substr($data, 52 + $gridlength);
-        if ($compressed) {
-            // A snapshot was checked when it was saved, but this is still not to be inflated without a limit.
-            $mesh = gzinflate($mesh, self::MAX_MESH_JSON);
-        }
-        $doc = $mesh === false ? null : json_decode($mesh);
-        if (!is_object($doc) || !isset($doc->s) || !is_array($doc->s)) {
-            return null;
-        }
-        return [$doc, $compressed, $gridlength];
-    }
-
-    /**
      * The mesh selections a snapshot keeps under some author ids (for a privacy export).
      *
      * @param string $data the snapshot
@@ -747,12 +724,12 @@ class session_manager {
      * @return array the selection rows, without their author id
      */
     public static function author_selections(string $data, array $authors): array {
-        $parsed = self::mesh_document($data);
-        if (!$parsed) {
+        $doc = mesh_section::read($data);
+        if (!$doc) {
             return [];
         }
         $rows = [];
-        foreach ($parsed[0]->s as $row) {
+        foreach ($doc->s as $row) {
             if (is_array($row) && in_array($row[0] ?? null, $authors, true)) {
                 $rows[] = array_slice($row, 1);
             }
@@ -773,18 +750,18 @@ class session_manager {
     }
 
     /**
-     * A snapshot whose mesh selections are kept under other author ids.
+     * A snapshot whose mesh selections are kept under other author ids. When its mesh part cannot be read, nobody can
+     * say whose selections it holds: that part is emptied, and the clay stays.
      *
      * @param string $data the snapshot
      * @param callable $map an author id => the id to keep the selection under, or null to drop it
      * @return string|null the new snapshot, or null when nothing changed
      */
     public static function snapshot_with_authors(string $data, callable $map): ?string {
-        $parsed = self::mesh_document($data);
-        if (!$parsed) {
-            return null;
+        $doc = mesh_section::read($data);
+        if (!$doc) {
+            return mesh_section::is_unreadable($data) ? mesh_section::replace($data, null) : null;
         }
-        [$doc, $compressed, $gridlength] = $parsed;
         $kept = [];
         $changed = false;
         foreach ($doc->s as $row) {
@@ -805,9 +782,7 @@ class session_manager {
             return null;
         }
         $doc->s = $kept;
-        $mesh = json_encode($doc, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        $payload = pack('V', $gridlength) . substr($data, 52, $gridlength) . ($compressed ? gzdeflate($mesh, 9) : $mesh);
-        return substr($data, 0, 44) . pack('V', strlen($payload)) . $payload;
+        return mesh_section::replace($data, $doc);
     }
 
     /**

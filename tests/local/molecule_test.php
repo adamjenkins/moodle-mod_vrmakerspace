@@ -25,6 +25,7 @@ namespace mod_vrmakerspace\local;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 #[\PHPUnit\Framework\Attributes\CoversClass(\mod_vrmakerspace\local\molecule::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\mod_vrmakerspace\local\mesh_section::class)]
 final class molecule_test extends \advanced_testcase {
     /** @var array Ethanol, CH3-CH2-OH: atoms [id, element]. */
     private const ETHANOL_ATOMS = [[1, 'C'], [2, 'C'], [3, 'O'], [4, 'H'], [5, 'H'], [6, 'H'], [7, 'H'], [8, 'H'], [9, 'H']];
@@ -234,10 +235,10 @@ final class molecule_test extends \advanced_testcase {
      */
     public function test_inflate(): void {
         $text = str_repeat('{"q":{"a":[]}}', 20);
-        $this->assertSame($text, molecule::inflate(gzdeflate($text)));
-        $this->assertSame($text, molecule::inflate(gzcompress($text)));
-        $this->assertSame($text, molecule::inflate(gzencode($text)));
-        $this->assertNull(molecule::inflate("\xff\xfe\xfd plain text, not compressed"));
+        $this->assertSame($text, mesh_section::inflate(gzdeflate($text)));
+        $this->assertSame($text, mesh_section::inflate(gzcompress($text)));
+        $this->assertSame($text, mesh_section::inflate(gzencode($text)));
+        $this->assertNull(mesh_section::inflate("\xff\xfe\xfd plain text, not compressed"));
     }
 
     /**
@@ -324,6 +325,14 @@ final class molecule_test extends \advanced_testcase {
         $this->assertStringContainsString('Matches C2H6O', $html);
         $this->assertStringContainsString('No molecule', $html);
         $this->assertStringNotContainsString('[[', $html);
+
+        // One piece whose file cannot be read says so; the other pieces are shown as before.
+        $latest = session_manager::get_latest_snapshot((int)$s2->id);
+        $maker->replace_file($latest, $context, $maker->snapshot_data_with_mesh($maker->overfull_mesh(), 'deflate-raw'));
+        $data = grading_helper::template_data($vrmakerspace, $context, grading_helper::gradable($vrmakerspace, $cm, $context));
+        $pieces = array_column($data['sculptures'], 'molecule', 'sessionid');
+        $this->assertSame('This version cannot be read', $pieces[(int)$s2->id]['nonetext']);
+        $this->assertTrue($pieces[(int)$s1->id]['matches']);
 
         // Sculpting and modelling only: the target is not kept, and there is no Molecule line.
         $both = $gen->create_module('vrmakerspace', ['course' => $course->id, 'methods' => 'both', 'moltarget' => 'C2H6O']);

@@ -277,72 +277,18 @@ final class molecule {
     }
 
     /**
-     * The mesh document of a snapshot, decoded: the header is checked (session_manager::validate_snapshot()), and a
-     * compressed mesh section inflated. The studio writes deflate-raw (js/engine/snapshot.js, CompressionStream
-     * 'deflate-raw'); zlib and gzip data are read as well.
-     *
-     * @param string $data the snapshot bytes
-     * @return array|null the document (JSON objects as arrays), or null when the snapshot has no readable mesh section
-     */
-    public static function snapshot_document(string $data): ?array {
-        try {
-            $header = session_manager::validate_snapshot($data);
-        } catch (\moodle_exception $e) {
-            return null;
-        }
-        if ($header['version'] !== session_manager::SNAPSHOT_VERSION) {
-            return null;
-        }
-        $start = session_manager::SNAPSHOT_HEADER_SIZE + session_manager::SNAPSHOT_GRID_LENGTH_SIZE + $header['gridlength'];
-        $mesh = (string)substr($data, $start);
-        if ($mesh === '') {
-            return null;
-        }
-        if ($header['flags'] & session_manager::SNAPSHOT_FLAG_DEFLATE) {
-            $mesh = self::inflate($mesh);
-            if ($mesh === null) {
-                return null;
-            }
-        }
-        $doc = json_decode($mesh, true);
-        return is_array($doc) ? $doc : null;
-    }
-
-    /**
-     * Inflate compressed bytes, at most session_manager::MAX_MESH_JSON of them: deflate-raw, then zlib, then any form
-     * zlib_decode() knows. A failed attempt's warning is not shown.
-     *
-     * @param string $bytes the compressed bytes
-     * @return string|null the bytes, or null when no form reads them
-     */
-    public static function inflate(string $bytes): ?string {
-        $limit = session_manager::MAX_MESH_JSON;
-        set_error_handler(fn() => true);
-        try {
-            foreach (['gzinflate', 'gzuncompress', 'zlib_decode'] as $function) {
-                $result = $function($bytes, $limit);
-                if (is_string($result)) {
-                    return $result;
-                }
-            }
-        } finally {
-            restore_error_handler();
-        }
-        return null;
-    }
-
-    /**
      * The summary of the molecule a snapshot holds.
      *
      * @param string $data the snapshot bytes
      * @return array|null what summary() returns, or null when the snapshot cannot be read or its molecule is malformed
      */
     public static function from_snapshot(string $data): ?array {
-        $doc = self::snapshot_document($data);
+        $doc = mesh_section::read($data);
         if ($doc === null) {
             return null;
         }
-        $molecule = self::from_document($doc);
+        // The molecule alone as arrays: the points and faces beside it can be many.
+        $molecule = self::from_document(isset($doc->q) ? ['q' => json_decode(json_encode($doc->q), true)] : []);
         return $molecule === null ? null : self::summary($molecule);
     }
 
@@ -404,13 +350,16 @@ final class molecule {
      */
     public static function grading_cell(?\stdClass $snapshot, \context_module $context, string $target, bool $chemjax): array {
         $summary = null;
+        $unreadable = false;
         if ($snapshot) {
             $file = session_manager::get_snapshot_file($snapshot, $context);
-            $summary = $file ? self::from_snapshot($file->get_content()) : null;
+            $data = $file ? $file->get_content() : '';
+            $summary = self::from_snapshot($data);
+            $unreadable = !$summary && mesh_section::is_unreadable($data);
         }
         if (!$summary || $summary['atoms'] === 0) {
             return ['hasmolecule' => false, 'formula' => '', 'hastarget' => false, 'matches' => false, 'matchtext' => '',
-                'nonetext' => get_string('molnone', 'vrmakerspace')];
+                'nonetext' => get_string($unreadable ? 'molunreadable' : 'molnone', 'vrmakerspace')];
         }
         $result = self::matches($summary, $target);
         $matchtext = '';

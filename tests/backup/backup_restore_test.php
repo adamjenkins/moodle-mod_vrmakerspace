@@ -311,4 +311,70 @@ final class backup_restore_test extends \advanced_testcase {
         $this->assertStringNotContainsString($peer, $content);
         session_manager::validate_snapshot($content);
     }
+
+    /**
+     * A version whose mesh part cannot be read does not stop a restore: it comes with its clay and an empty mesh.
+     */
+    public function test_restore_unreadable_version(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course(['summary' => '']);
+        $vrmakerspace = $this->getDataGenerator()->create_module('vrmakerspace', ['course' => $course->id]);
+        $student = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        $generator = $this->getDataGenerator()->get_plugin_generator('mod_vrmakerspace');
+        $session = $generator->create_session(['vrmakerspaceid' => $vrmakerspace->id, 'userid' => $student->id]);
+        $snapshot = $generator->create_snapshot($session, (int)$student->id);
+        $data = $generator->snapshot_data_with_mesh($generator->overfull_mesh('u' . $student->id), 'deflate-raw');
+        $generator->replace_file($snapshot, \context_module::instance($vrmakerspace->cmid), $data);
+
+        $newcourseid = $this->backup_and_restore($course);
+
+        $restored = $DB->get_record('vrmakerspace', ['course' => $newcourseid], '*', MUST_EXIST);
+        $newsession = $DB->get_record('vrmakerspace_sessions', ['vrmakerspaceid' => $restored->id], '*', MUST_EXIST);
+        $cm = get_coursemodule_from_instance('vrmakerspace', $restored->id, $newcourseid, false, MUST_EXIST);
+        $latest = session_manager::get_latest_snapshot((int)$newsession->id);
+        $content = session_manager::get_snapshot_file($latest, \context_module::instance($cm->id))->get_content();
+        $header = session_manager::validate_snapshot($content);
+        $this->assertSame('{"v":[],"f":[],"s":[]}', gzinflate(substr($content, 52 + $header['gridlength'])));
+        $this->assertSame(strlen($content), (int)$latest->filesize);
+    }
+
+    /**
+     * A piece that is not restored (its group is gone) takes its versions and shares with it: none of them lands in the
+     * piece restored before it.
+     */
+    public function test_restore_skipped_piece_takes_its_versions_along(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course(['summary' => '']);
+        $vrmakerspace = $gen->create_module('vrmakerspace', ['course' => $course->id,
+            'workmode' => session_manager::MODE_GROUP, 'trackcontributions' => 1]);
+        $generator = $gen->get_plugin_generator('mod_vrmakerspace');
+        $groups = [];
+        foreach (['Otters' => 1, 'Badgers' => 3] as $name => $versions) {
+            $student = $gen->create_and_enrol($course, 'student');
+            $group = $gen->create_group(['courseid' => $course->id, 'name' => $name]);
+            $gen->create_group_member(['groupid' => $group->id, 'userid' => $student->id]);
+            $session = $generator->create_session(['vrmakerspaceid' => $vrmakerspace->id, 'groupid' => $group->id]);
+            for ($n = 1; $n <= $versions; $n++) {
+                $generator->create_snapshot($session, (int)$student->id, $name . $n, $n);
+            }
+            $generator->create_contribution($session, (int)$student->id, 5, 1.0, 1.0);
+            $groups[$name] = $group;
+        }
+        groups_delete_group($groups['Badgers']);
+        $this->assertSame(2, $DB->count_records('vrmakerspace_sessions', ['vrmakerspaceid' => $vrmakerspace->id]));
+
+        $newcourseid = $this->backup_and_restore($course);
+
+        $restored = $DB->get_record('vrmakerspace', ['course' => $newcourseid], '*', MUST_EXIST);
+        $newsession = $DB->get_record('vrmakerspace_sessions', ['vrmakerspaceid' => $restored->id], '*', MUST_EXIST);
+        $this->assertSame('Otters', groups_get_group_name($newsession->groupid));
+        $this->assertSame(1, $DB->count_records('vrmakerspace_snapshots', ['sessionid' => $newsession->id]));
+        $this->assertSame(1, $DB->count_records('vrmakerspace_contrib', ['sessionid' => $newsession->id]));
+        $this->assertSame(1, (int)session_manager::get_latest_snapshot((int)$newsession->id)->version);
+    }
 }

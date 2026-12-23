@@ -82,10 +82,10 @@ class restore_vrmakerspace_activity_structure_step extends restore_activity_stru
     }
 
     /**
-     * One piece.
+     * One piece. The versions and shares of a piece that is not restored are left out with it.
      *
      * @param array $data the element's data
-     * @return void
+     * @return int|null SKIP_ALL_CHILDREN for a piece that is not restored
      */
     protected function process_vrmakerspace_session($data) {
         global $DB;
@@ -96,7 +96,7 @@ class restore_vrmakerspace_activity_structure_step extends restore_activity_stru
         $groupid = (int)$data->groupid;
         $userid = (int)$data->userid;
         if (($groupid > 0) === ($userid > 0)) {
-            return;
+            return self::SKIP_ALL_CHILDREN;
         }
         if ($groupid) {
             $data->groupid = $this->get_mappingid('group', $groupid);
@@ -106,18 +106,19 @@ class restore_vrmakerspace_activity_structure_step extends restore_activity_stru
             $data->groupid = 0;
         }
         if (!$data->groupid && !$data->userid) {
-            return;
+            return self::SKIP_ALL_CHILDREN;
         }
         $data->startmodel = session_manager::clean_start_model((string)$data->startmodel);
         $data->status = (int)$data->status === session_manager::STATUS_CLOSED
             ? session_manager::STATUS_CLOSED : session_manager::STATUS_OPEN;
         $conditions = ['vrmakerspaceid' => $data->vrmakerspaceid, 'groupid' => $data->groupid, 'userid' => $data->userid];
         if ($DB->record_exists('vrmakerspace_sessions', $conditions)) {
-            return;
+            return self::SKIP_ALL_CHILDREN;
         }
         $newid = $DB->insert_record('vrmakerspace_sessions', $data);
         $this->set_mapping('vrmakerspace_session', $oldid, $newid);
         $this->sessions[(int)$newid] = (int)$oldid;
+        return null;
     }
 
     /**
