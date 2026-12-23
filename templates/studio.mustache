@@ -34,7 +34,7 @@
     * data-region toolbar, methodswitch, sculptpanel, modelpanel, molpanel, size, strength, shapeoptions, shape, textfield, text,
       segments, stage, canvas, loading, nowebgl, failed, bakeconfirm, statustext, message, openedges, sculpthelp, modelhelp,
       vrhelp, vrmodelhelp, molhelp, vrmolhelp, molformula, moltask, moltasktarget, moltaskstate, moltaskhint, moltray,
-      exportprintbase, exportprintbasebox; exportmenu, addshapemenu, selectmodes, axislock (what the tutorial's steps point at)
+      exportprintbase, exportprintbasebox, exportsdf (only with a molecule in the piece); exportmenu, addshapemenu, selectmodes, axislock (what the tutorial's steps point at)
     * data-region goal, savedstate, legend, helppanel, hint, members, modelscroll, segmentsbox, segmentslabel, tray,
       filegroup, showme, brush
       (the guide)
@@ -202,6 +202,7 @@
                     <li><button type="button" class="dropdown-item" data-action="export" data-format="glb">{{#str}} export_glb, mod_vrmakerspace {{/str}}</button></li>
                     <li><button type="button" class="dropdown-item" data-action="export" data-format="3mf">{{#str}} export_3mf, mod_vrmakerspace {{/str}}</button></li>
                     {{#canmolecule}}
+                    <li data-region="exportsdf" hidden><button type="button" class="dropdown-item" data-action="export" data-format="sdf">{{#str}} export_sdf, mod_vrmakerspace {{/str}}</button></li>
                     <li><hr class="dropdown-divider"></li>
                     <li class="px-3 py-1 mod_vrmakerspace-printbase" data-region="exportprintbasebox">
                         <div class="form-check mb-0">

@@ -218,6 +218,7 @@ export const createToolbar = (root, options) => {
     const exportmenu = exporttoggle ? exporttoggle.nextElementSibling : null;
     const exporthome = exportmenu ? exportmenu.parentNode : null;
     const printbasebox = region(root, 'exportprintbasebox');
+    const exportsdf = region(root, 'exportsdf');
     let messagetimer = null;
     let saving = false;
     let saveallowed = true;
@@ -518,6 +519,9 @@ export const createToolbar = (root, options) => {
             return;
         }
         molshown = key;
+        if (exportsdf) {
+            exportsdf.hidden = formula === '';
+        }
         const drawn = [];
         if (molformula) {
             if (formula === '') {

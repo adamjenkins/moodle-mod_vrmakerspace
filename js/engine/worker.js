@@ -28,8 +28,9 @@
  *   {type: 'promote'}               every pending op becomes confirmed
  *   {type: 'load', id, snapshot}    → {type: 'loaded', id, seq, epoch} (replaces both states)
  *   {type: 'serialize', id, epoch}  → {type: 'serialized', id, bytes: ArrayBuffer, seq}
- *   {type: 'export', id, format, print: {base: boolean}?}  → {type: 'exported', id, bytes: ArrayBuffer, report}
- *       (stl|glb|3mf); a molecule is included as one solid, cut flat at the bottom with print.base
+ *   {type: 'export', id, format, print: {base: boolean}?, name: string?}  → {type: 'exported', id, bytes: ArrayBuffer, report}
+ *       (stl|glb|3mf|sdf); a molecule is included as one solid, cut flat at the bottom with print.base; sdf is
+ *       the molecule alone, with name in its first line, and its report is null
  *   {type: 'stats', id}             → {type: 'stats', id, seq, pending, contributions}
  *   {type: 'preview', op}           show an adjustable mesh tool's result (never sent); op null clears it
  * worker → main, unsolicited:
@@ -303,11 +304,21 @@ function needEngine() {
  *
  * @param {object} grid The display grid.
  * @param {object} doc The display mesh document (without a tool's preview).
- * @param {string} format 'stl', 'glb' or '3mf'.
+ * As SDF only the molecule is written, and there is nothing to report.
+ *
+ * @param {string} format 'stl', 'glb', '3mf' or 'sdf'.
  * @param {?{base: boolean}} print The print options, or null.
- * @returns {Promise<{bytes: ArrayBuffer, report: object}>} The file and report.
+ * @param {string} name The piece's name, for an SDF file's first line.
+ * @returns {Promise<{bytes: ArrayBuffer, report: ?object}>} The file and report.
  */
-async function buildExport(grid, doc, format, print) {
+async function buildExport(grid, doc, format, print, name) {
+    if (format === 'sdf') {
+        const text = modules.molecule.moleculeSDF(doc, name);
+        if (text === null) {
+            throw new Error('there is no molecule in the piece');
+        }
+        return {bytes: ownBuffer(new TextEncoder().encode(text)), report: null};
+    }
     let mesh = modules.polymesh.mergeMeshes(modules.tetmesh.meshManifold(grid), modules.polymesh.exportMesh(doc));
     if (doc.hasMolecule()) {
         const base = !!(print && typeof print === 'object' && print.base);
@@ -402,7 +413,7 @@ async function handle(msg) {
         }
         case 'export': {
             const e = needEngine();
-            buildExport(e.display, e.MD, msg.format, msg.print || null).then(({bytes, report}) => {
+            buildExport(e.display, e.MD, msg.format, msg.print || null, String(msg.name || '')).then(({bytes, report}) => {
                 self.postMessage({type: 'exported', id: msg.id, bytes, report}, [bytes]);
                 return null;
             }).catch((err) => postError(err, msg.id));

@@ -194,6 +194,7 @@ const EXPORTS = {
     stl: {type: 'model/stl', extension: 'stl'},
     glb: {type: 'model/gltf-binary', extension: 'glb'},
     '3mf': {type: 'model/3mf', extension: '3mf'},
+    sdf: {type: 'chemical/x-mdl-sdfile', extension: 'sdf'},
 };
 
 /**
@@ -1392,7 +1393,7 @@ const run = (root, config, strings, extra) => {
     /**
      * Export the piece, hand the file to the browser and show the validation report.
      *
-     * @param {string} format stl, glb or 3mf.
+     * @param {string} format stl, glb, 3mf or sdf.
      * @param {Object} [options] {print: {base: boolean}}: a molecule is cut flat at the bottom for printing.
      * @returns {Promise}
      */
@@ -1402,12 +1403,12 @@ const run = (root, config, strings, extra) => {
             return Promise.resolve(null);
         }
         const base = !!(options && options.print && options.print.base);
-        return engine.exportModel(format, {print: {base: base}}).then(({bytes, report}) => {
+        return engine.exportModel(format, {print: {base: base}, name: title}).then(({bytes, report}) => {
             download(bytes, kind.type, fileName(title, kind.extension));
             if (!tutorBusy()) {
                 counter.exports++;
             }
-            toolbar.message(reportText(strings, report || {}));
+            toolbar.message(format === 'sdf' ? '' : reportText(strings, report || {}));
             return report;
         }).catch((error) => {
             Log.debug(error);

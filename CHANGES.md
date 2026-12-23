@@ -9,6 +9,7 @@
 - A teacher can set a **molecule to build**, such as C2H6O: students see it as their task, and any structure with
   that formula and every bond filled counts. The grading page shows each piece's formula and whether it matches.
 - Export includes the molecule as one printable solid, with an option for a flat base.
+- A molecule can be saved as an **SDF** file for chemistry programs, and with ChemJax's 3D models put into any course page.
 
 ## 0.2.3 (2026-12-11) — BETA
 

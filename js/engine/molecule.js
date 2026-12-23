@@ -948,19 +948,18 @@ export function layoutMolecule(doc) {
 }
 
 /**
- * The number of connected components.
+ * The connected components: the separate molecules.
  *
  * @param {object} g The graph.
- * @returns {number} 0 with no atoms.
+ * @returns {number[][]} The atoms' places in the graph, one list a molecule; [] with no atoms.
  */
-function componentCount(g) {
+function componentsOf(g) {
     const seen = new Uint8Array(g.ids.length);
-    let count = 0;
+    const found = [];
     for (let s = 0; s < g.ids.length; s++) {
         if (seen[s]) {
             continue;
         }
-        count++;
         seen[s] = 1;
         const queue = [s];
         for (let head = 0; head < queue.length; head++) {
@@ -971,8 +970,9 @@ function componentCount(g) {
                 }
             });
         }
+        found.push(queue);
     }
-    return count;
+    return found;
 }
 
 /**
@@ -1111,7 +1111,7 @@ function chainText(g, i, from, state) {
  */
 function notationOf(g) {
     const n = g.ids.length;
-    if (!n || g.bonds.length !== n - 1 || componentCount(g) !== 1) {
+    if (!n || g.bonds.length !== n - 1 || componentsOf(g).length !== 1) {
         return null;
     }
     const heavy = [];
@@ -1189,10 +1189,56 @@ export function moleculeData(doc) {
         bonds,
         formula: g.ids.length ? hillFormula(countsOf(g)) : '',
         complete,
-        components: componentCount(g),
+        components: componentsOf(g).length,
         free,
         notation: notationOf(g),
     };
+}
+
+/**
+ * The molecule as an SDF file (V2000), which chemistry programs read: the atoms and bonds in ångström as they are
+ * drawn, moved so that their middle is at 0. All the molecules of a piece are one record.
+ *
+ * An atom with open bonds gets its valence written: without it, a program would fill the open bonds with hydrogens
+ * that nobody has built. There are no charges, as the builder has none.
+ *
+ * @param {{atoms: Map<number, Array>, bonds: Map<string, number[]>}} doc The document.
+ * @param {string} name What the file's first line says, such as the piece's name.
+ * @returns {?string} The file, or null with no atoms.
+ */
+export function moleculeSDF(doc, name) {
+    const g = buildGraph(doc);
+    const count = g.ids.length;
+    if (!count) {
+        return null;
+    }
+    const cell = (value, width) => String(value).padStart(width);
+    const at = layoutGraph(g, doc).map((axis) => {
+        const middle = axis.reduce((sum, v) => sum + v, 0) / count;
+        return Array.from(axis, (v) => cell((Math.round((v - middle) / MOL_SCALE * 10000) / 10000 + 0).toFixed(4), 10));
+    });
+    // A line of 80 at most; the end mark of a record may not stand at the start of a title.
+    const title = Array.from(String(name || '').replace(/\s+/g, ' ').trim().replace(/^\$+/, '')).slice(0, 80).join('');
+    const formulas = componentsOf(g).map((part) => hillFormula(countsOf({el: part.map((i) => g.el[i])}))).join('.');
+    const atoms = g.ids.map((id, i) => {
+        const valence = freeValence(doc, id) > 0 ? (g.used[i] || 15) : 0;
+        return at.map((axis) => axis[i]).join('') + ' ' + g.el[i].padEnd(3) + ' 0' + '  0'.repeat(4) + cell(valence, 3)
+            + '  0'.repeat(6);
+    });
+    const bonds = [];
+    for (const [key, value] of doc.bonds) {
+        const ends = bondEnds(key);
+        if (g.index.has(ends[0]) && g.index.has(ends[1])) {
+            bonds.push(cell(g.index.get(ends[0]) + 1, 3) + cell(g.index.get(ends[1]) + 1, 3) + cell(value[0], 3) + '  0'.repeat(4));
+        }
+    }
+    return [
+        title,
+        // Two for the user's initials, eight for the program, ten for the date, then the dimensions.
+        '  VRMakers' + ' '.repeat(10) + '3D',
+        formulas.length <= 80 ? formulas : hillFormula(countsOf(g)),
+        cell(count, 3) + cell(bonds.length, 3) + '  0'.repeat(8) + '999 V2000',
+    ].concat(atoms, bonds, ['M  END', '$$$$', '']).join('\n');
 }
 
 /**

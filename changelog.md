@@ -12,6 +12,9 @@ All notable changes to this plugin are documented here. The format follows
   to the one before and after; a letter (C N O F S P I, B bromine, L chlorine) puts an atom there and goes to it, so C C
   O H is ethanol; 1 2 3 set the bond, Space on two atoms joins them, Escape and a letter start a new piece, Delete
   removes. Ctrl+arrows slide the view, + and - zoom. Each step and the state of the task are said to screen readers.
+- Export > SDF (chemistry programs), shown when the piece has atoms: `moleculeSDF()` (`js/engine/molecule.js`) writes a V2000
+  record in ångström from the layout as drawn, all molecules in one record, the piece's name and the formulas in the
+  header, and the valence of atoms with open bonds, so that no program adds hydrogens to them.
 - "?" on the 3D view opens the help and Escape closes it; the keyboard goes into the help and back where it was.
 - Molecules (MOLECULES-CONTRACT 2026-12-22): `methods` gains `molecule` and `all` (`session_manager::METHODS_MOLECULE`,
   `METHODS_ALL`, with `has_sculpt()`, `has_model()`, `has_molecules()`); molecules only starts from `empty`

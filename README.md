@@ -245,6 +245,10 @@ Export: **STL** and **3MF** for 3D printing (millimetres, Z up), **glTF binary (
 and manifold. A molecule is exported as one watertight solid, balls and sticks joined, with sticks at least 2.5 mm
 thick; **Flat base for 3D printing** cuts it flat at the bottom so it prints without supports.
 
+A piece with a molecule also exports as **SDF** for chemistry programs: the atoms, the bonds and the shape as drawn, in
+ångström, without the clay. With ChemJax's 3D models, a teacher puts such a file into any page: in the editor's ChemJax
+dialog choose **3D**, then **Own file**.
+
 The clay is a signed distance field of 128 × 128 × 128 voxels of 4 mm (a 51.2 cm cube), meshed with surface
 nets in a Web Worker. The mesh holds up to 20 000 vertices and 20 000 faces of up to 64 sides each.
 Collaborators exchange editing operations, never meshes. Saved versions are files in the "VRSC" format (a

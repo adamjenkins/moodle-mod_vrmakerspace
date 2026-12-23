@@ -27,7 +27,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {
     ELEMENTS, ELEMENT_DATA, MAX_ATOMS, MOL_SCALE, bondLength, canAdd, cjxNotation, freeValence, hillFormula, layoutMolecule,
-    matchesTarget, moleculeData, parseFormula, usedValence,
+    matchesTarget, moleculeData, moleculeSDF, parseFormula, usedValence,
 } from '../../js/engine/molecule.js';
 import {PolyDoc} from '../../js/engine/polymesh.js';
 import {PUBCHEM} from './pubchem-shapes.mjs';
@@ -500,4 +500,91 @@ test('cjxNotation: from a carbon end whatever was built first; branches, multipl
     assert.equal(cjxNotation(benzene()), null, 'a ring');
     assert.equal(cjxNotation(molecule([[1, 'C'], [2, 'O']], [])), null, 'two pieces');
     assert.equal(cjxNotation(new PolyDoc()), null, 'nothing');
+});
+
+/**
+ * Reads an SDF file by the columns the V2000 format fixes, and refuses anything out of its column.
+ *
+ * @param {string} text The file.
+ * @returns {{title: string, program: string, comment: string, atoms: Array<Array>, bonds: number[][]}} atoms
+ *     [el, x, y, z, charge, valence], bonds [a, b, order] with the first atom as 1.
+ */
+function readV2000(text) {
+    const lines = text.split('\n');
+    const [atoms, bonds] = [Number(lines[3].slice(0, 3)), Number(lines[3].slice(3, 6))];
+    assert.equal(lines[3].length, 39);
+    assert.equal(lines[3].slice(33), ' V2000');
+    assert.deepEqual(lines.slice(4 + atoms + bonds), ['M  END', '$$$$', '']);
+    return {
+        title: lines[0],
+        program: lines[1],
+        comment: lines[2],
+        atoms: lines.slice(4, 4 + atoms).map((line) => {
+            assert.match(line, /^( *-?\d+\.\d{4}){3} [A-Z][a-z ] ( \d|\d\d)(  \d| \d\d){11}$/);
+            return [line.slice(31, 34).trim(), Number(line.slice(0, 10)), Number(line.slice(10, 20)), Number(line.slice(20, 30)),
+                Number(line.slice(36, 39)), Number(line.slice(48, 51))];
+        }),
+        bonds: lines.slice(4 + atoms, 4 + atoms + bonds).map((line) => {
+            assert.equal(line.length, 21);
+            return [0, 3, 6].map((at) => Number(line.slice(at, at + 3)));
+        }),
+    };
+}
+
+test('an SDF file holds the atoms, the bonds and the shape as drawn, in ångström', () => {
+    const doc = ethanol();
+    doc.addAtom(1, 'C', [0.31, -0.2, 0.17]);
+    const data = moleculeData(doc);
+    const file = readV2000(moleculeSDF(doc, 'My\n piece:  エタノール'));
+    assert.equal(file.title, 'My piece: エタノール');
+    assert.equal(file.program.length, 22);
+    assert.equal(file.program.slice(20), '3D');
+    assert.equal(file.comment, 'C2H6O');
+    assert.deepEqual(file.atoms.map((a) => a[0]), data.atoms.map((a) => a[1]));
+    const ids = data.atoms.map((a) => a[0]);
+    assert.deepEqual(file.bonds, data.bonds.map(([a, b, order]) => [ids.indexOf(a) + 1, ids.indexOf(b) + 1, order]));
+    // The same distances between any two, and not a mirror image: only moved, so that its middle is at 0.
+    const move = [1, 2, 3].map((k) => data.atoms[0][k + 1] / MOL_SCALE - file.atoms[0][k]);
+    data.atoms.forEach((atom, n) => [1, 2, 3].forEach((k) => {
+        assert.ok(Math.abs(atom[k + 1] / MOL_SCALE - move[k - 1] - file.atoms[n][k]) < 2e-4);
+    }));
+    [1, 2, 3].forEach((k) => assert.ok(Math.abs(file.atoms.reduce((sum, a) => sum + a[k], 0)) < 1e-2));
+    const [c, o] = [file.atoms[1], file.atoms[2]];
+    assert.ok(Math.abs(Math.hypot(c[1] - o[1], c[2] - o[2], c[3] - o[3]) - 1.42) < 0.05);
+});
+
+test('an SDF file has no charges, and only open bonds are marked, so that no program fills them with hydrogens', () => {
+    readV2000(moleculeSDF(ethanol(), '')).atoms.forEach((a) => assert.deepEqual(a.slice(4), [0, 0]));
+    // C=O with nothing else, an oxygen on its own, and sulfur with three bonds.
+    const open = molecule([[1, 'C'], [2, 'O'], [3, 'O'], [4, 'S'], [5, 'O'], [6, 'H']], [[1, 2, 2], [4, 5, 2], [4, 6, 1]]);
+    assert.deepEqual(readV2000(moleculeSDF(open, '')).atoms.map((a) => a[5]), [2, 0, 15, 3, 0, 0]);
+});
+
+test('an SDF file keeps all the molecules of a piece in one record, each with its formula', () => {
+    const doc = ethanol();
+    [[30, 'O'], [31, 'H'], [32, 'H']].forEach(([id, el]) => doc.addAtom(id, el, [0.4, 0, 0]));
+    doc.setBond(30, 31, 1);
+    doc.setBond(30, 32, 1);
+    const text = moleculeSDF(doc, 'Mixture');
+    const file = readV2000(text);
+    assert.equal(file.comment, 'C2H6O.H2O');
+    assert.equal(file.atoms.length, 12);
+    assert.equal(file.bonds.length, 10);
+    assert.equal(text.split('$$$$').length, 2);
+});
+
+test('an SDF file of the largest piece keeps its columns, and a piece without atoms has none', () => {
+    const doc = molecule(Array.from({length: MAX_ATOMS}, (_, n) => [n + 1, 'I']), []);
+    doc.addAtom(1, 'I', [-9, 9, -9]);
+    assert.equal(readV2000(moleculeSDF(doc, 'x'.repeat(200))).atoms.length, MAX_ATOMS);
+    assert.equal(moleculeSDF(doc, 'x'.repeat(200)).split('\n')[0].length, 80);
+    assert.ok(moleculeSDF(doc, '').split('\n')[2].length <= 80);
+    assert.equal(moleculeSDF(new PolyDoc(), 'Clay'), null);
+});
+
+test('a title cannot end the record early or start a second one', () => {
+    ['$$$$', 'M  END', '\r\n$$$$\r\n'].forEach((title) => {
+        assert.equal(readV2000(moleculeSDF(water(), title)).atoms.length, 3);
+        assert.ok(!/^\$\$\$\$/.test(moleculeSDF(water(), title)));
+    });
 });

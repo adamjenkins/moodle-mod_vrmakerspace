@@ -104,6 +104,7 @@ $string['exitvr'] = 'Exit VR';
 $string['export'] = 'Export';
 $string['export_3mf'] = '3MF (3D printing)';
 $string['export_glb'] = 'glTF binary (.glb)';
+$string['export_sdf'] = 'SDF (chemistry programs)';
 $string['export_stl'] = 'STL (3D printing)';
 $string['exportfailed'] = 'The export failed: {$a}';
 $string['exportprintbase'] = 'Flat base for 3D printing';

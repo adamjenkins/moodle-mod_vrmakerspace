@@ -495,12 +495,13 @@ export const createEngineClient = (workerurl, THREE, parent, material) => {
         /**
          * Export the display state as a printable or viewable file.
          *
-         * @param {string} format 'stl', 'glb' or '3mf'.
-         * @param {Object} [options] {print: {base: boolean}}: base cuts a molecule flat at the bottom for printing.
-         * @returns {Promise<Object>} {bytes: Uint8Array, report}
+         * @param {string} format 'stl', 'glb', '3mf' or 'sdf' (the molecule alone).
+         * @param {Object} [options] {print: {base: boolean}, name}: base cuts a molecule flat at the bottom for printing, name is
+         *     what an SDF file is called inside.
+         * @returns {Promise<Object>} {bytes: Uint8Array, report} (an empty report for sdf)
          */
         exportModel: (format, options) => request({type: 'export', format: format,
-            print: {base: !!(options && options.print && options.print.base)}}),
+            print: {base: !!(options && options.print && options.print.base)}, name: (options && options.name) || ''}),
 
         /**
          * Sequence state and contributions.
