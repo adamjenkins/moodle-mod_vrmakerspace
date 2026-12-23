@@ -47,8 +47,8 @@ jobs:
       # push.yml), with the two database engines alternating so both are exercised.
       matrix:
         include:
-          - {moodle-branch: MOODLE_503_STABLE, php: '8.3', database: mariadb}
-          - {moodle-branch: MOODLE_503_STABLE, php: '8.4', database: pgsql}
+          - {moodle-branch: MOODLE_503_STABLE, php: '8.3', database: pgsql}
+          - {moodle-branch: MOODLE_503_STABLE, php: '8.4', database: mariadb}
 
     steps:
       - name: Check out repository code
