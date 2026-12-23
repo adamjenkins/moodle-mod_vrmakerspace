@@ -90,6 +90,35 @@ const ORDER_THICKNESS = Object.freeze([1, 1.4, 1.7]);
 /** Atoms three or more bonds apart are pushed apart when closer than this (metres). */
 const REPEL_DISTANCE = 1.5 * MOL_SCALE;
 
+/** A layout is trapped when a bond is off by more than this share of its length … */
+const TRAPPED_BOND = 0.12;
+
+/** … or two atoms three or more bonds apart are closer than this share of REPEL_DISTANCE. */
+const TRAPPED_NEAR = 0.93;
+
+/** A trapped layout is tried again from this many shaken starts, with this many times the steps. */
+const RETRIES = 10;
+const RETRY_STEPS = 1;
+
+/** pull()'s swing in the tries. */
+const SWING = 0.85;
+
+/** The steps and the swing in which the kept result settles. */
+const SETTLE_STEPS = 1500;
+const SETTLE_SWING = 0.95;
+
+/** How far a start is shaken, at the most, along each axis (metres). */
+const SHAKE = 1.2 * MOL_SCALE;
+
+/** The most spring steps all the tries together may take: a big molecule gets fewer tries, never a slow page. */
+const RETRY_BUDGET = 3e6;
+
+/** Another start must be better by this much to be taken: near enough equal, the first stands. */
+const BETTER = 0.9;
+
+/** Bonds looked along, at the most, for the ring that two bonds of a flat atom share. */
+const MAX_FLAT_RING = 7;
+
 /** Share of the summed correction an atom moves per relaxation step. */
 const STEP = 0.25;
 
@@ -113,6 +142,9 @@ const COS_TET = -1 / 3;
 
 /** The tetrahedral sine, √8 / 3. */
 const SIN_TET = Math.sqrt(8) / 3;
+
+/** Rings up to this size have an angle of their own at a flat atom; a bigger one can bend. */
+const MAX_TIGHT_RING = 6;
 
 /** The cosine of the ideal angle per steric number 2, 3 and 4. */
 const IDEAL_COS = Object.freeze([0, 0, -1, -0.5, COS_TET]);
@@ -434,8 +466,12 @@ function lengthOf(g, bond) {
 }
 
 /**
- * The steric number of an atom: bonded neighbours plus lone pairs, lone pairs = max(0, ⌊(ve − used) / 2⌋).
- * A monovalent atom with its one bond, and anything over 4, count only the neighbours.
+ * The places round an atom: its neighbours, the bonds it still has free (each will take a hydrogen or another atom, so the
+ * skeleton has the shape it keeps when they come) and its lone pairs. A monovalent atom with its one bond, and anything over
+ * 4, count only the neighbours.
+ *
+ * A nitrogen with single bonds only, beside a carbon or nitrogen with a double or triple bond, shares its lone pair with
+ * that bond: it lies flat, as in an amide, in pyrrole and in caffeine.
  *
  * @param {object} g The graph.
  * @param {number} i The atom's index.
@@ -443,12 +479,29 @@ function lengthOf(g, bond) {
  */
 function stericNumber(g, i) {
     const nb = g.adj[i].length;
+    const data = ELEMENT_DATA[g.el[i]];
     if (nb === 1 && MONOVALENT.indexOf(g.el[i]) !== -1) {
         return 1;
     }
-    const lone = Math.max(0, Math.floor((ELEMENT_DATA[g.el[i]].ve - g.used[i]) / 2));
-    const sn = nb + lone;
-    return sn > 4 ? Math.min(nb, 6) : sn;
+    const valence = data.valences.find((v) => v >= g.used[i]);
+    const free = nb && valence !== undefined ? valence - g.used[i] : 0;
+    const lone = Math.max(0, Math.floor((data.ve - g.used[i] - free) / 2));
+    const sn = nb + free + lone;
+    if (sn > 4) {
+        return Math.min(nb, 6);
+    }
+    return sn === 4 && g.el[i] === 'N' && g.adj[i].some((e) => sharesPi(g, e.to)) ? 3 : sn;
+}
+
+/**
+ * Whether an atom is a carbon or nitrogen with a double or triple bond.
+ *
+ * @param {object} g The graph.
+ * @param {number} i The atom's index.
+ * @returns {boolean}
+ */
+function sharesPi(g, i) {
+    return (g.el[i] === 'C' || g.el[i] === 'N') && g.adj[i].some((e) => e.bond.order > 1);
 }
 
 /**
@@ -472,6 +525,37 @@ function perpUnit(t, a) {
 }
 
 /**
+ * How many bonds lead from one atom to another without passing some atoms.
+ *
+ * @param {object} g The graph.
+ * @param {number} from The one.
+ * @param {number} to The other.
+ * @param {number[]} avoid Atoms not to pass.
+ * @param {number} most Look no further than this.
+ * @returns {number} Infinity when there is no way that short.
+ */
+function stepsBetween(g, from, to, avoid, most) {
+    let edge = [from];
+    const seen = new Set(avoid.concat([from]));
+    for (let steps = 1; steps <= most; steps++) {
+        const next = [];
+        for (const i of edge) {
+            for (const e of g.adj[i]) {
+                if (e.to === to) {
+                    return steps;
+                }
+                if (!seen.has(e.to)) {
+                    seen.add(e.to);
+                    next.push(e.to);
+                }
+            }
+        }
+        edge = next;
+    }
+    return Infinity;
+}
+
+/**
  * The atom whose side decides how an atom's template is turned about its bond to its parent. For a ring
  * bond it is a ring neighbour of the parent, and the first child goes on its side (syn), so a ring curls
  * shut; otherwise the first child goes opposite it (anti), so a chain zigzags.
@@ -482,9 +566,10 @@ function perpUnit(t, a) {
  * @param {number} p The parent.
  * @param {number} i The atom.
  * @param {boolean} ring Whether the bond p–i lies in a ring.
+ * @param {boolean} flat Whether both atoms are flat: then the ring neighbour is the one in the smallest ring with them.
  * @returns {number} The atom's index, or −1.
  */
-function referenceAtom(g, parent, placed, p, i, ring) {
+function referenceAtom(g, parent, placed, p, i, ring, flat) {
     const candidates = [];
     const up = parent.get(p);
     if (up >= 0) {
@@ -500,9 +585,10 @@ function referenceAtom(g, parent, placed, p, i, ring) {
         return -1;
     }
     if (ring) {
-        const inring = candidates.find((e) => e.bond.ring);
-        if (inring) {
-            return inring.to;
+        const inring = candidates.filter((e) => e.bond.ring);
+        if (inring.length) {
+            const far = inring.map((e) => (flat ? stepsBetween(g, e.to, i, [p], MAX_FLAT_RING) : 0));
+            return inring[far.indexOf(Math.min(...far))].to;
         }
     }
     return candidates[0].to;
@@ -518,16 +604,19 @@ function referenceAtom(g, parent, placed, p, i, ring) {
  * @param {Uint8Array} placed Which atoms have a position.
  * @param {number} i The atom.
  * @param {number[]} a Its first axis.
- * @returns {number[]} The unit vector u.
+ * @param {Int32Array} sn Steric numbers.
+ * @returns {{u: number[], ref: number}} The unit vector u, and the ring neighbour of the parent on whose side it points, or -1.
  */
-function frameOf(g, pos, parent, frames, placed, i, a) {
+function frameOf(g, pos, parent, frames, placed, i, a, sn) {
     const [x, y, z] = pos;
     const p = parent.get(i);
+    let ref = -1;
     const tries = [];
     if (p >= 0) {
         const bond = g.adj[i].find((e) => e.to === p).bond;
-        const r = referenceAtom(g, parent, placed, p, i, bond.ring);
+        const r = referenceAtom(g, parent, placed, p, i, bond.ring, sn[p] === 3 && sn[i] === 3);
         if (r >= 0) {
+            ref = bond.ring ? r : -1;
             const s = bond.ring ? 1 : -1;
             tries.push([s * (x[r] - x[p]), s * (y[r] - y[p]), s * (z[r] - z[p])]);
         }
@@ -537,10 +626,10 @@ function frameOf(g, pos, parent, frames, placed, i, a) {
     for (const t of tries) {
         const u = t ? perpUnit(t, a) : null;
         if (u) {
-            return u;
+            return {u, ref};
         }
     }
-    return [0, 0, 1];
+    return {u: [0, 0, 1], ref: -1};
 }
 
 /**
@@ -577,12 +666,18 @@ function placeTree(g, doc, root, pos, placed, sn) {
             const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
             a = l > TINY ? [dx / l, dy / l, dz / l] : [-1, 0, 0];
         }
-        const u = frameOf(g, pos, parent, frames, placed, i, a);
+        const {u, ref} = frameOf(g, pos, parent, frames, placed, i, a, sn);
         frames.set(i, u);
         const v = [a[1] * u[2] - a[2] * u[1], a[2] * u[0] - a[0] * u[2], a[0] * u[1] - a[1] * u[0]];
         const dirs = TEMPLATES[Math.max(1, Math.min(6, sn[i]))];
         const others = g.adj[i].filter((e) => e.to !== p);
-        const order = others.filter((e) => e.bond.ring).concat(others.filter((e) => !e.bond.ring));
+        const inring = others.filter((e) => e.bond.ring);
+        if (ref >= 0 && sn[i] === 3 && inring.length > 1) {
+            // Where two rings meet, the first direction goes on round the ring that led here.
+            const far = new Map(inring.map((e) => [e, stepsBetween(g, e.to, ref, [i, p], MAX_FLAT_RING)]));
+            inring.sort((one, two) => (far.get(one) === far.get(two) ? 0 : far.get(one) - far.get(two)));
+        }
+        const order = inring.concat(others.filter((e) => !e.bond.ring));
         let slot = p >= 0 ? 1 : 0;
         for (const e of order) {
             const d = slot < dirs.length ? dirs[slot] : [-1, 0, 0];
@@ -600,6 +695,30 @@ function placeTree(g, doc, root, pos, placed, sn) {
         }
     }
     return members;
+}
+
+/**
+ * The cosines of the angles at a flat atom (three places), pair by pair of its neighbours as springsOf() goes through them: in a
+ * ring of three to five atoms the angle the ring needs, outside it what is left of the full turn, else 120 degrees. Asked for 120
+ * degrees everywhere, a flat ring of five would buckle.
+ *
+ * @param {object} g The graph.
+ * @param {number} c The atom.
+ * @returns {number[]}
+ */
+function flatCosines(g, c) {
+    const list = g.adj[c];
+    const angles = [];
+    for (let p = 0; p < list.length; p++) {
+        for (let q = p + 1; q < list.length; q++) {
+            const size = stepsBetween(g, list[p].to, list[q].to, [c], MAX_TIGHT_RING - 2) + 2;
+            angles.push(size <= MAX_TIGHT_RING ? Math.PI * (1 - 2 / size) : 0);
+        }
+    }
+    const inside = angles.filter((a) => a > 0);
+    const rest = list.length === 3 && inside.length && inside.length < 3
+        ? (2 * Math.PI - inside.reduce((sum, a) => sum + a, 0)) / (3 - inside.length) : 2 * Math.PI / 3;
+    return angles.map((a) => Math.cos(a || rest));
 }
 
 /**
@@ -621,12 +740,15 @@ function springsOf(g, members, sn) {
     members.forEach((c) => {
         const list = g.adj[c];
         const s = sn[c];
+        const flat = s === 3 ? flatCosines(g, c) : null;
+        let pair = 0;
         for (let p = 0; p < list.length; p++) {
             for (let q = p + 1; q < list.length; q++) {
                 const la = lengthOf(g, list[p].bond);
                 const lb = lengthOf(g, list[q].bond);
                 if (s >= 2 && s <= 4) {
-                    const d = Math.sqrt(Math.max(0, la * la + lb * lb - 2 * la * lb * IDEAL_COS[s]));
+                    const cosine = flat ? flat[pair++] : IDEAL_COS[s];
+                    const d = Math.sqrt(Math.max(0, la * la + lb * lb - 2 * la * lb * cosine));
                     springs.push([list[p].to, list[q].to, d, ANGLE_WEIGHT, false]);
                 } else if (s > 4) {
                     springs.push([list[p].to, list[q].to, Math.sqrt(la * la + lb * lb), CROWD_WEIGHT, true]);
@@ -653,26 +775,23 @@ function springsOf(g, members, sn) {
 }
 
 /**
- * The relax pass: LAYOUT_ITERATIONS steps of springs over the whole component, the root pinned. It closes
- * rings and eases strain.
+ * Lets a component's springs pull for some steps, the root pinned.
  *
- * @param {object} g The graph.
+ * @param {number} n How many atoms the graph has.
  * @param {number[]} members The component's atoms, root first.
  * @param {Float64Array[]} pos [x, y, z] arrays, updated.
- * @param {Int32Array} sn Steric numbers.
+ * @param {Array<Array<number|boolean>>} springs springsOf().
+ * @param {number} steps How many.
+ * @param {number} [swing] The share of its last move an atom goes on with: soft shapes settle many times sooner.
  * @returns {void}
  */
-function relax(g, members, pos, sn) {
-    if (members.length < 2) {
-        return;
-    }
+function pull(n, members, pos, springs, steps, swing = 0) {
     const [x, y, z] = pos;
-    const springs = springsOf(g, members, sn);
-    const n = g.ids.length;
+    const gone = pos.map(() => new Float64Array(n));
     const cx = new Float64Array(n);
     const cy = new Float64Array(n);
     const cz = new Float64Array(n);
-    for (let it = 0; it < LAYOUT_ITERATIONS; it++) {
+    for (let it = 0; it < steps; it++) {
         members.forEach((m) => {
             cx[m] = 0;
             cy[m] = 0;
@@ -707,11 +826,86 @@ function relax(g, members, pos, sn) {
         }
         for (let k = 1; k < members.length; k++) {
             const m = members[k];
-            x[m] += STEP * cx[m];
-            y[m] += STEP * cy[m];
-            z[m] += STEP * cz[m];
+            gone[0][m] = STEP * cx[m] + swing * gone[0][m];
+            gone[1][m] = STEP * cy[m] + swing * gone[1][m];
+            gone[2][m] = STEP * cz[m] + swing * gone[2][m];
+            x[m] += gone[0][m];
+            y[m] += gone[1][m];
+            z[m] += gone[2][m];
         }
     }
+}
+
+/**
+ * How a component's springs stand.
+ *
+ * @param {Float64Array[]} pos [x, y, z] arrays.
+ * @param {Array<Array<number|boolean>>} springs springsOf().
+ * @returns {{strain: number, trapped: boolean}} The energy left in them, and whether a bond or two atoms are plainly wrong.
+ */
+function standing(pos, springs) {
+    const [x, y, z] = pos;
+    let strain = 0;
+    let trapped = false;
+    springs.forEach(([i, j, target, weight, push]) => {
+        const off = Math.sqrt((x[j] - x[i]) ** 2 + (y[j] - y[i]) ** 2 + (z[j] - z[i]) ** 2) - target;
+        if (push && off >= 0) {
+            return;
+        }
+        strain += weight * off * off;
+        trapped = trapped || (weight === BOND_WEIGHT && Math.abs(off) > TRAPPED_BOND * target)
+            || (push && target === REPEL_DISTANCE && target + off < TRAPPED_NEAR * target);
+    });
+    return {strain, trapped};
+}
+
+/**
+ * The relax pass: LAYOUT_ITERATIONS steps of springs over the whole component, the root pinned. It closes
+ * rings and eases strain.
+ *
+ * Rings joined to rings can end trapped: in a flat molecule an atom that began on the wrong side cannot pass the others.
+ * Then the start is shaken in space, the same way on every computer, and the least strained of the results is kept.
+ *
+ * @param {object} g The graph.
+ * @param {number[]} members The component's atoms, root first.
+ * @param {Float64Array[]} pos [x, y, z] arrays, updated.
+ * @param {Int32Array} sn Steric numbers.
+ * @returns {void}
+ */
+function relax(g, members, pos, sn) {
+    if (members.length < 2) {
+        return;
+    }
+    const n = g.ids.length;
+    const springs = springsOf(g, members, sn);
+    pull(n, members, pos, springs, LAYOUT_ITERATIONS);
+    let best = standing(pos, springs);
+    if (!best.trapped) {
+        return;
+    }
+    const steps = LAYOUT_ITERATIONS * RETRY_STEPS;
+    const tries = Math.min(RETRIES, Math.floor(RETRY_BUDGET / (springs.length * steps)));
+    const first = pos.map((axis) => Float64Array.from(axis));
+    // A plain generator of whole numbers (Park and Miller): no Math.random, the layout must be the same everywhere.
+    let seed = 1;
+    const shaken = () => {
+        seed = seed * 48271 % 2147483647;
+        return (seed / 2147483647 * 2 - 1) * SHAKE;
+    };
+    for (let k = 0; k < tries; k++) {
+        const again = first.map((axis) => Float64Array.from(axis));
+        members.slice(1).forEach((m) => again.forEach((axis) => {
+            axis[m] += shaken();
+        }));
+        pull(n, members, again, springs, steps, SWING);
+        const now = standing(again, springs);
+        if (now.strain < best.strain * BETTER) {
+            best = now;
+            again.forEach((axis, a) => pos[a].set(axis));
+        }
+    }
+    // What was kept settles: a long flat molecule loses its last gentle bow slowly.
+    pull(n, members, pos, springs, Math.min(SETTLE_STEPS, Math.floor(RETRY_BUDGET / springs.length)), SETTLE_SWING);
 }
 
 /**

@@ -30,6 +30,7 @@ import {
     matchesTarget, moleculeData, parseFormula, usedValence,
 } from '../../js/engine/molecule.js';
 import {PolyDoc} from '../../js/engine/polymesh.js';
+import {PUBCHEM} from './pubchem-shapes.mjs';
 
 /**
  * A document holding a molecule.
@@ -285,6 +286,112 @@ test('layout: benzene is a planar ring with equal C-C bonds', () => {
     const shortest = Math.min(...cc);
     assert.ok(longest / shortest < 1.02, `C-C from ${shortest} to ${longest}`);
     near(shortest, 1.52 * 0.935 * MOL_SCALE, 0.002, 'C-C between single and double');
+});
+
+/**
+ * How far some points lie from the plane through three of them that fits best.
+ *
+ * @param {number[][]} points [x, y, z] each.
+ * @returns {number} The distance of the point furthest from it.
+ */
+function offPlane(points) {
+    let best = Infinity;
+    points.forEach((p, i) => points.slice(i + 1).forEach((q, j) => points.slice(i + j + 2).forEach((r) => {
+        const [u, v] = [q, r].map((e) => e.map((c, k) => c - p[k]));
+        const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        const l = Math.hypot(...n);
+        if (l > 1e-6) {
+            const off = (e) => Math.abs(e.reduce((sum, c, k) => sum + (c - p[k]) * n[k], 0)) / l;
+            best = Math.min(best, Math.max(...points.map(off)));
+        }
+    })));
+    return best;
+}
+
+test('layout: a nitrogen beside a double bond lies flat, with the angles PubChem has', () => {
+    Object.entries(PUBCHEM).forEach(([name, {atoms, bonds}]) => {
+        const at = layoutMolecule(molecule(atoms.map(([el], n) => [n + 1, el]), bonds));
+        const real = new Map(atoms.map(([, x, y, z], n) => [n + 1, [x, y, z]]));
+        const heavy = atoms.map(([el], n) => (el === 'H' ? 0 : n + 1)).filter(Boolean);
+        assert.ok(offPlane(heavy.map((id) => at.get(id))) < 0.05 * MOL_SCALE, name + ' is flat but for hydrogens');
+        // Hydrogens on the nitrogens lie in the plane too.
+        atoms.forEach(([el], n) => {
+            const round = bonds.filter(([a, b]) => a === n + 1 || b === n + 1).map(([a, b]) => (a === n + 1 ? b : a));
+            if (el === 'N' && round.length === 3) {
+                assert.ok(offPlane([n + 1].concat(round).map((id) => at.get(id))) < 0.05 * MOL_SCALE, name + ' N ' + (n + 1));
+            }
+            if (el !== 'H') {
+                // The furthest off is the crowded N-CH3 between caffeine's two C=O: 116.5 degrees here, 126.7 in PubChem.
+                round.forEach((a, i) => round.slice(i + 1).forEach((b) => {
+                    near(angle(at, a, n + 1, b), angle(real, a, n + 1, b), 11, `${name} ${a}-${n + 1}-${b}`);
+                }));
+            }
+        });
+    });
+});
+
+test('layout: a nitrogen with single bonds only round it stays a pyramid', () => {
+    // Methylamine, and N beside a C=O two bonds away (aminoacetone's N).
+    const h = hydrogens(10, [[1, 3], [2, 2]]);
+    const at = layoutMolecule(molecule([[1, 'C'], [2, 'N']].concat(h.atoms), [[1, 2, 1]].concat(h.bonds)));
+    near(angle(at, 1, 2, 13), 109.47, 1, 'C-N-H');
+    const k = hydrogens(10, [[1, 2], [2, 2], [5, 3]]);
+    const far = layoutMolecule(molecule([[1, 'N'], [2, 'C'], [3, 'C'], [4, 'O'], [5, 'C']].concat(k.atoms),
+        [[1, 2, 1], [2, 3, 1], [3, 4, 2], [3, 5, 1]].concat(k.bonds)));
+    near(angle(far, 10, 1, 11), 109.47, 1, 'H-N-H');
+});
+
+test('layout: a skeleton without its hydrogens has the shape it keeps when they come', () => {
+    const ring = [[1, 2, 2], [2, 3, 1], [3, 4, 2], [4, 5, 1], [5, 6, 2], [6, 1, 1]];
+    const carbons = [1, 2, 3, 4, 5, 6].map((id) => [id, 'C']);
+    const bare = layoutMolecule(molecule(carbons, ring));
+    for (let c = 1; c <= 6; c++) {
+        near(dist(bare, c, c % 6 + 1), 1.52 * 0.935 * MOL_SCALE, 0.002, 'C-C of a bare ring at ' + c);
+        near(angle(bare, (c + 4) % 6 + 1, c, c % 6 + 1), 120, 1, 'C-C-C of a bare ring at ' + c);
+    }
+    // Before the ring is closed, and with some of its hydrogens.
+    const open = layoutMolecule(molecule(carbons, ring.slice(0, 5)));
+    for (let c = 2; c <= 5; c++) {
+        near(angle(open, c - 1, c, c + 1), 120, 1, 'C-C-C of the open chain at ' + c);
+    }
+    const one = layoutMolecule(molecule(carbons.concat([[7, 'H']]), ring.concat([[1, 7, 1]])));
+    for (let c = 1; c <= 6; c++) {
+        near(dist(one, c, c % 6 + 1), 1.52 * 0.935 * MOL_SCALE, 0.002, 'C-C with one H at ' + c);
+    }
+    // Propane's three carbons, water's and ammonia's kind of angle in ethers and amines with places free.
+    near(angle(layoutMolecule(molecule([[1, 'C'], [2, 'C'], [3, 'C']], [[1, 2, 1], [2, 3, 1]])), 1, 2, 3), 109.47, 1, 'C-C-C');
+    near(angle(layoutMolecule(molecule([[1, 'C'], [2, 'N'], [3, 'C']], [[1, 2, 1], [2, 3, 1]])), 1, 2, 3), 109.47, 1, 'C-N-C');
+});
+
+test('layout: rings joined to rings are flat and whole, in whatever order they were built', () => {
+    const systems = {
+        naphthalene: [10, [[1, 2, 2], [2, 3, 1], [3, 4, 2], [4, 5, 1], [5, 6, 2], [6, 1, 1], [5, 7, 1], [7, 8, 2], [8, 9, 1],
+            [9, 10, 2], [10, 6, 1]]],
+        anthracene: [14, [[1, 2, 2], [2, 3, 1], [3, 4, 2], [4, 5, 1], [5, 6, 2], [6, 1, 1], [5, 7, 1], [7, 8, 2], [8, 9, 1],
+            [9, 10, 2], [10, 6, 1], [9, 11, 1], [11, 12, 2], [12, 13, 1], [13, 14, 2], [14, 10, 1]]],
+    };
+    Object.entries(systems).forEach(([name, [count, bonds]]) => {
+        // Six orders of building: the numbers of the atoms go round in steps that visit each of them.
+        [1, 3, 5, 9, 11, 13].forEach((step) => {
+            const size = count + 1;
+            const id = (n) => (step % size && size % step ? n * step % size || size : n);
+            const own = new Set(Array.from({length: count}, (_, n) => id(n + 1)));
+            if (own.size < count) {
+                return;
+            }
+            const free = Array.from({length: count}, (_, n) => [id(n + 1),
+                4 - bonds.reduce((sum, [a, b, o]) => sum + (a === n + 1 || b === n + 1 ? o : 0), 0)]);
+            const h = hydrogens(100, free);
+            const at = layoutMolecule(molecule(Array.from(own, (n) => [n, 'C']).sort((a, b) => a[0] - b[0]).concat(h.atoms),
+                bonds.map(([a, b, o]) => [id(a), id(b), o]).concat(h.bonds)));
+            assert.ok(offPlane(Array.from(own, (n) => at.get(n))) < 0.05 * MOL_SCALE, `${name} ${step} is flat`);
+            bonds.forEach(([a, b]) => near(dist(at, id(a), id(b)), 1.42 * MOL_SCALE, 0.12 * MOL_SCALE, `${name} ${step} ${a}-${b}`));
+            const all = Array.from(at.keys());
+            all.forEach((a, n) => all.slice(n + 1).forEach((b) => {
+                assert.ok(dist(at, a, b) > MOL_SCALE, `${name} ${step} ${a} on ${b}`);
+            }));
+        });
+    });
 });
 
 test('layout: the same document gives identical numbers, and a chain does not fold onto itself', () => {
