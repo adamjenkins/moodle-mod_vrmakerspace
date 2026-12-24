@@ -3,7 +3,7 @@
 All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.2.4] - 2026-12-24
 
 ### Added
 
@@ -23,7 +23,7 @@ All notable changes to this plugin are documented here. The format follows
   `vrmakerspace_clean_instance_data()` and dropped when it is not a formula or the activity has no molecules. Form field
   with help and validation (`mod_vrmakerspace_mod_form::moltarget_error()`), backup and restore (restore cleans it).
 - `classes/local/molecule.php`: the formula parser and Hill order (as `js/engine/molecule.js`), the molecule of a
-  saved version (the mesh section's `q`, inflated from deflate-raw, zlib or gzip), its summary (formula, complete,
+  saved version (the mesh section's `q`, deflate-raw as the studio writes it), its summary (formula, complete,
   components, free) and the task match.
 - The studio configuration gains `moltarget` and `chemjax`; with ChemJax on, the studio page loads
   `filter_chemjax/loader`. `studio_helper::methods_context()` gains `canmolecule` and `moleculefirst`.
@@ -52,11 +52,34 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Fixed
 
+- The studio opens the newest version that can be read (`amd/src/net/versions-lazy.js`; the web service
+  `mod_vrmakerspace_get_session_state` has a new optional parameter `before`) and says so when it is not the newest.
+- "Too many requests" (429) from the AI service no longer counts as an outage: only the student who asked is told to wait
+  (`error_tutorbusy`).
+- Group pieces: only groups that are for activities (`participation`) get one. A group that already has a saved piece keeps it, and its
+  members go on working on it.
+- Privacy: a group member whose only trace is a selection in a saved version is found (`contribution_manager::note_selections()`;
+  the upgrade step 2026122400 queues `\mod_vrmakerspace\task\note_selections` for the versions saved before). People who had left
+  the group by then are not. The STUN and TURN servers of pair work are declared.
 - **No English sentence is left in the scripts** (`amd/src`, `js/engine`): errors carry short codes and `amd/src/failures-lazy.js`
   turns them into strings of the language file (14 new `failure_*` strings, `studio_failedplain`). This covers what the
   studio, the live status, saving, exporting, the quick view, the tutor and the VR button say when something fails; what Moodle's web
   services answer is shown as before, what a browser says goes to the console only. Thanks to Volodymyr Dovhan
   (volodymyrdovhan) for the report (#1).
+- In Full screen the Export menu opens inside the studio; it opened behind the 3D view (30d9eed).
+- The help panel is below the tool bar at every size and is no longer empty in Full screen (c35701c).
+
+### Security
+
+- Saved pieces are checked more strictly when they are saved, and by one shared reader (`classes/local/mesh_section.php`)
+  wherever the server reads them: the grading page, the export and deletion of personal data, and restore. A version that
+  cannot be read says so on the grading page; when a person's data is deleted, or a course restored, its mesh part is emptied
+  and its clay stays. The restore's log and the deletion task's output name such versions. Affects all releases up to 0.2.3.
+- A version is saved only when its clay and its mesh can be opened again. The limits are
+  the studio's own; the studio leaves selections out before it reaches them, or when a
+  version is too large for the site, and never points, faces or atoms.
+- The tutor: answers have at most 1,200 characters, a spoken part at most 300; speech has limits per person for the hour and
+  the day (speaking 240 and 600, transcribing 60 and 150); recordings are checked more strictly.
 
 ## [0.2.3] - 2026-12-11
 

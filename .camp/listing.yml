@@ -2,20 +2,26 @@
 # camp ingests this file at each tagged release.
 # Schema: https://camp-registry.org/schema/listing.schema.json
 name: VR Makerspace
-summary: "An activity in which students make 3D pieces, alone or with their group, by sculpting clay and modelling meshes in the browser or a VR headset."
+summary: "An activity in which students make 3D pieces, alone or with their group: they sculpt clay, model meshes and build molecules, in the browser or a VR headset."
 description: |
   VR Makerspace is an activity in which students make a 3D piece, alone or
   together with their group in one shared piece, in a VR headset (WebXR) or
   in an ordinary desktop browser. They can sculpt clay with brushes and
-  model a polygon mesh with Blender-like tools on the same piece.
+  model a polygon mesh with Blender-like tools on the same piece, or build
+  molecules by hand from atoms whose bonds snap to the ideal angles of
+  the VSEPR model.
 
-  Saves are kept as versions. Teachers look at every piece and version in
-  3D, see each group member's share of the work, and grade the pieces in
+  A teacher can set a molecule to build, such as C2H6O; the grading page
+  shows each piece's formula and whether it matches. Molecules can be built
+  with the keyboard alone, with each step said to screen readers.
+
+  Saves are kept as versions, and students can look back at each of their
+  own. Teachers open the latest version of every piece in 3D, see each group member's share of the work, and grade the pieces in
   the gradebook. Every table sorts by any column. Pieces export to STL,
-  glTF and 3MF for 3D printing.
+  glTF and 3MF for 3D printing, and molecules to SDF.
 
   Tutorial mode turns the studio into a guided tour of itself, with a
-  tutor robot that shows each step. Asking the tutor uses the site's AI
+  tutor robot that can demonstrate many of the tools. Asking the tutor uses the site's AI
   provider, and speech can use the browser, Ollama, an OpenAI-style audio
   server, ElevenLabs or Google Cloud; all of these are optional.
 
@@ -33,6 +39,8 @@ screenshots:
     caption: 'Polygon modelling: a chair made from a cube, with the Change, Pick and Fix tools.'
   - path: .camp/screenshots/03-group-shares.jpg
     caption: "A group's piece on the grading page, with each member's share of the work."
+  - path: .camp/screenshots/05-molecules.jpg
+    caption: 'Molecules: ethanol built by hand, with the tray of atoms and the task "Build C2H6O".'
   - path: .camp/screenshots/04-tutorial.jpg
     caption: 'Tutorial mode: the guided tour beside the 3D view, with Tinker the tutor robot.'
 links:

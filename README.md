@@ -4,8 +4,10 @@ VR Makerspace is a Moodle activity in which students make a 3D piece, alone or t
 in one shared piece, in a VR headset (WebXR, for example the Meta Quest browser) or in an ordinary desktop
 browser with mouse and keyboard. They can use two ways of making on the same piece, even at the same
 time as each other: **sculpting** clay with brushes, and **modelling** a polygon mesh with Blender-like
-tools. A third way, **molecules**, builds molecules by hand from atoms whose bonds snap to their real angles. Saves are kept as versions (up to 100 per piece: the first and the newest are always kept, and saves a
-few seconds apart update the newest version); teachers look at every piece and every version in 3D, see how
+tools. A third way, **molecules**, builds molecules by hand from atoms whose bonds snap to
+the ideal angles of the VSEPR model. Saves are kept as versions (up to 100 per piece: the first and the newest are always
+kept, and saves a few seconds apart update the newest version). Students can look back at every version of their own piece;
+teachers open the latest version of every piece in 3D, see how
 much each member of a group contributed, and grade the pieces in the gradebook. Pieces export to STL,
 glTF and 3MF for 3D printing.
 
@@ -13,7 +15,7 @@ It is part of the VR room suite (`mod_vrroom`): the studio reuses VR room's buil
 (`vrroomruntime_builtin`) for three.js, the WebXR helpers and the presence codec, and can use VR room's
 companion service (`vrroomruntime_companion` and its `vrroom-sync` server) for larger groups.
 
-**Status: BETA (0.2.3).**
+**Status: BETA (0.2.4).**
 
 ## Requirements
 
@@ -24,12 +26,15 @@ companion service (`vrroomruntime_companion` and its `vrroom-sync` server) for l
   browser). VR needs WebXR: the Quest browser, or a desktop browser with a WebXR headset.
 - Optional, for groups of more than two working at once: `vrroomruntime_companion` installed and set
   up, with its companion server running (see "Working together" below). The modelling tools need a
-  `vrroom-sync` that knows them: an older one drops those edits.
+  `vrroom-sync` that knows them: an older one drops those edits. Building molecules together over it needs companion
+  server 0.2.4 or newer; alone, or with one partner from browser to browser, it works without.
+- Optional: the ChemJax filter (`filter_chemjax`, a separate plugin) draws the formulas of molecules; without it they are text.
 
 Nothing else: individual work and pair work need no server besides Moodle.
 
-Tested for 0.2.3: the automated tests on a Moodle 5.3 site with MariaDB (GitHub Actions also runs them with PHP
-8.3 and MariaDB, and PHP 8.4 and PostgreSQL), and the studio in Chromium at desktop and phone width. Firefox, Safari, a VR headset and real voice
+Tested for 0.2.4: the automated tests on a Moodle 5.3 site with MariaDB (GitHub Actions also runs them with PHP
+8.3 and PostgreSQL, and PHP 8.4 and MariaDB), and the studio in Chromium at desktop and phone width. Firefox, Safari,
+a VR headset and real voice
 audio were not tested for this release.
 
 ## Installation
@@ -54,7 +59,8 @@ audio were not tested for this release.
   triangles. It is centred, scaled so its longest side is 22 cm, and turned into clay of about 4 mm
   detail in each browser (colours and textures are dropped; closed models work best).
 - **Work**: individually (one piece per student) or in groups (one shared piece per group; the groups
-  come from the activity's grouping, or from the course when it has none).
+  come from the activity's grouping, or from the course when it has none; a group that is not enabled for
+  activities gets no new piece, but keeps one it has saved).
 - **Working together** (group work): *With one partner (built in)* or *With up to 8 people (companion
   service)*. The second choice is offered only when the companion plugin is installed, with a note while
   it is not set up.
@@ -76,11 +82,12 @@ the plugin.
 - **The tour**: up to 40 steps in five chapters (moving round the 3D view; every sculpting tool; switching to
   Model; every modelling tool, including turning the mesh into clay; saving, versions, export, VR and working
   together). The chapters follow the activity's ways of making: 40 steps with both, 25 with sculpting only, 23 with
-  modelling only. Each step highlights the control it is about. Steps that ask for an action end by themselves when
+    modelling only. There is no chapter about molecules yet. Each step highlights the control it is about. Steps that
+  ask for an action end by themselves when
   the student does it; *Skip step* moves on. Students can close the tour and reopen it with the *Tutorial* button,
   and it continues where they left off. In VR the step text shows on the VR message panel.
-- **The tutor**: Tinker, a small floating robot beside the piece. It points at where to act, and *Show me* makes it
-  fly to the practice piece and do the action itself (a real stroke or mesh operation, undoable).
+- **The tutor**: Tinker, a small floating robot beside the piece. It points at where to act, and for many of the tools *Show me*
+  makes it fly to the practice piece and do the action itself (a real stroke or mesh operation, undoable).
 - **Asking the tutor**: students can type (or, with *Students can speak to the tutor*, say) a question such as
   "how do I make it stick out?". With the AI on, the answer comes from the site's AI provider (Site administration >
   AI), given the tour's own texts, and when a demonstration fits, the tutor does it on the piece while it answers.
@@ -88,11 +95,12 @@ the plugin.
   are at most 20 questions an hour each. Asking needs an AI: when the site has no AI provider for text, or the
   activity's *Students can ask the tutor (AI)* is off, there is no Ask box, no AI policy and no *Talk* button, and
   teachers see one line saying so in the activity settings. The steps, the tutor and *Show me* work without an AI.
-- **When the AI service does not answer**: if the provider cannot be reached, is overloaded (429) or fails (5xx),
+- **When the AI service does not answer**: if the provider cannot be reached, or fails (5xx),
   the student sees "Tinker can't answer questions right now. The steps still work.", and nobody on the site is
   offered the Ask box for 10 minutes (the `aistatus` cache); the first answer after that clears it, and teachers
   see the time of the failure in the activity settings. The plugin never sends a test question. A question the
-  provider refuses (another 4xx) is reported only to the student who asked it.
+  provider refuses (a 4xx) is reported only to the student who asked it; when it is asked too much (429), that student is told to
+  wait a minute.
 - **Voice**: with *The tutor speaks*, the tutor reads its answers and the steps aloud, and its face moves with the
   speech; in VR the voice comes from where it stands. Without an AI, only the browser's own voice reads aloud. With
   *Students can speak to the tutor* (and an AI to ask), students hold the *Talk*
@@ -133,11 +141,11 @@ says so in the studio.
 
 ## The studio
 
-Open it with **Open the makerspace** on the activity page; teachers open any piece, and anyone any saved
-version, with **View in 3D** (read only).
+Open it with **Open the makerspace** on the activity page; teachers open the latest version of
+any piece, and students any saved version of their own, with **View in 3D** (read only).
 
 Every piece has two layers, shown together in the same space: the **clay** you sculpt and the **mesh**
-you model, in a cool blue-grey so the two are told apart. The method switch (**Sculpt** or **Model**)
+you model, in a cool blue-grey so the two are told apart. The switch (**Clay**, **Shapes** or **Molecules**)
 chooses which tools you use. It is per person, so two students can use different ways at once; with one
 way of making in the activity, the switch is hidden.
 
@@ -149,14 +157,14 @@ ways of making. When someone joins or rejoins a piece,
 undo starts again from there for everyone (a message says so): a saved state holds no undo records, and this keeps
 every person's copy identical.
 
-### Sculpt
+### Clay (sculpting)
 
-Tools: **Grab** (pull the clay with a smooth falloff), **Twist** (around an axis), **Add**, **Carve**,
+Tools: **Grab** (pull the clay with a smooth falloff), **Twist** (around an axis), **Add clay**, **Carve**,
 **Smooth**, **Inflate** (swell the surface outwards), **Pinch** (pull the clay together, for sharp creases
 and edges) and **Flatten** (press the surface flat, in the plane where the stroke began), with a brush
 size and strength.
 
-Shape tools: **Add shape** and **Cut shape** place one shape with a click, on the surface (its top along
+Shape tools: **Stamp** and **Cut out** place one shape with a click, on the surface (its top along
 the surface) or, beside the piece, facing you: a sphere, cube, cylinder, cone, ring, or **letters** (up to
 16 capitals, digits and `. - ! ? '`, written as clay tubes). The size sets the shape's size (letters are
 twice the size high); the strength sets how softly it blends in. With the starting model *Nothing*,
@@ -177,16 +185,16 @@ left grip moves the piece, X undoes and Y redoes; a palette on the left wrist sh
 mirror switch. Shapes are placed at the controller tip, their top (and letters' front) towards you. With
 hand tracking, pinch to sculpt. The others are shown with a head, hands and their name.
 
-### Model
+### Shapes (modelling)
 
 A mesh is made of vertices and many-sided faces. Tools:
 
 - **Add shape**: cube, plane, cylinder, sphere, cone or torus, with a number of segments.
-- **Select** vertices, edges or faces; select all, none, everything connected, or an edge loop.
-- **Move**, **Rotate** and **Scale** the selection, free or locked to an axis.
-- **Extrude** (pull new faces out of the selection), **Inset** (a smaller copy inside a face), **Bevel**
-  (round off an edge, with segments) and **Loop cut** (a new ring of edges through a band of quads).
-- **Merge** vertices, **Delete**, **Fill** (a new face in a closed outline), **Flip** (turn a face inside
+- **Pick** corners, edges or sides (vertices, edges, faces); pick all, none, everything connected, or an edge loop.
+- **Move**, **Turn** and **Resize** the selection, free or locked to an axis.
+- **Pull out** (extrude: new faces out of the selection), **Inset** (a smaller copy inside a face), **Round off**
+  (bevel an edge, with segments) and **Add ring** (loop cut: a new ring of edges through a band of quads).
+- **Join** (merge vertices), **Delete**, **Fill hole** (a new face in a closed outline), **Flip** (turn a face inside
   out) and **Mirror** (copy the selection, or the whole mesh, across the middle).
 - **Turn into clay** needs a closed shape (an open sheet encloses nothing, so it is refused and stays as it is).
   It bakes the whole mesh into the clay layer and empties the mesh. It can be undone, but
@@ -223,7 +231,7 @@ methane a tetrahedron, carbon dioxide straight, ethene flat, and a benzene ring 
 
 - The **Atoms** tray offers H, C, N, O, F, Cl, Br, I, S and P in CPK colours. Drag an element onto an atom to bond
   it there (single, or the bond chosen on the panel); drop it on empty space to start a new atom. Or click an element
-  to arm it, then click an atom or empty space.
+  and then an atom; in an empty work area a click places the first atom.
 - Click a bond to make it double, triple and single again, as far as both atoms' valences allow. Click an atom and
   press Delete (or **Delete atom**) to remove it with its bonds. **Add hydrogens** fills every free bond with H.
 - **Ball and stick** or **Space filling**. The formula is shown live in Hill order, drawn by ChemJax where the
@@ -246,8 +254,7 @@ and manifold. A molecule is exported as one watertight solid, balls and sticks j
 thick; **Flat base for 3D printing** cuts it flat at the bottom so it prints without supports.
 
 A piece with a molecule also exports as **SDF** for chemistry programs: the atoms, the bonds and the shape as drawn, in
-ångström, without the clay. With ChemJax's 3D models, a teacher puts such a file into any page: in the editor's ChemJax
-dialog choose **3D**, then **Own file**.
+ångström, without the clay.
 
 The clay is a signed distance field of 128 × 128 × 128 voxels of 4 mm (a 51.2 cm cube), meshed with surface
 nets in a Web Worker. The mesh holds up to 20 000 vertices and 20 000 faces of up to 64 sides each.
@@ -258,7 +265,7 @@ stored.
 ## Teachers
 
 - The activity page lists every piece (in separate groups, only the teacher's groups' unless they may
-  access all groups) with its versions, status and, when tracked, the members' shares.
+  access all groups) with the number of versions, a link to the latest one, its status and, when tracked, the members' shares.
 - Every table (a piece's versions, all the pieces, the contributions on the grading page and the course's list of
   makerspaces) sorts by any column: click its heading, and again to reverse. Each person's choice is remembered. On
   a phone a wide table scrolls inside its own box.
@@ -297,8 +304,9 @@ connections and connection messages of pair work nobody used for an hour.
 ## Privacy
 
 Stored in Moodle and handled by the privacy API (export and deletion): a user's own pieces with all their
-versions, the versions they saved of a group's piece, their grades, their share of a piece, and, while they
-work with a partner, their connection and the connection messages they sent (deleted when delivered or
+versions, the versions they saved of a group's piece, their grades, their share of a piece, their progress in the
+tutorial, their answer to the question about speech, and, while they work with a partner, their connection and the
+connection messages they sent (deleted when delivered or
 within an hour). A group's piece is the group's shared work: deleting one member keeps it and anonymises
 the versions that member saved. A saved version also holds the mesh selections of whoever was working on
 it, under their author id in that session.
@@ -310,6 +318,12 @@ Sent outside Moodle while working together:
   edits and selections, and the positions of their head and hands.
 - Over the companion service: the service receives the user's name, a pseudonym made by this site, the
   edits and selections, and the positions (see `vrroomruntime_companion` for what the service keeps).
+
+Sent outside Moodle in tutorial mode, when the site and the activity have it on:
+
+- A question to the tutor goes to the site's AI provider.
+- With speech on, the text read aloud or the student's recorded question goes to the speech service the administrator
+  chose; a browser's own voice may use the browser vendor's online voices.
 
 ## Licence
 
