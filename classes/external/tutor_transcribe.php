@@ -112,10 +112,11 @@ class tutor_transcribe extends external_api {
     /**
      * Whether bytes are a WAV recording of at most MAX_SECONDS seconds (and within the engines' upload limit).
      *
-     * The length is the whole file, less the smallest header, divided by the format's bytes per second: the sizes the
-     * client states are not believed, and no part of the file is left out. That rate is worked out from the format (sample rate, channels and
-     * bits per sample, each within what a voice recording uses), never taken from the header's own byte rate field,
-     * which the client writes: a header that disagrees with its format is refused.
+     * The length is the whole file, less the smallest header, divided by the format's bytes per second: the
+     * sizes the client states are not believed, and no part of the file is left out. That rate is worked out
+     * from the format (sample rate, channels and bits per sample, each within what a voice recording uses),
+     * never taken from the header's own byte rate field, which the client writes: a header that disagrees with
+     * its format is refused.
      *
      * @param string $bytes the recording
      * @return bool

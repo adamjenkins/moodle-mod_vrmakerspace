@@ -39,15 +39,18 @@ const DAMAGED = /^(snapshotinvalid(?!:(nodecompression|version))|filesize)/;
  * @param {boolean} [skipped] Whether a newer version could not be read.
  * @returns {Promise<{version: number, skipped: boolean}>} The version opened (0 for none).
  */
-export const openNewest = (state, open, before, skipped = false) => {
+export const openNewest = async(state, open, before, skipped = false) => {
     const url = state.url || '';
     const version = Number(state.version) || 0;
-    return open(url).then(() => ({version, skipped}), (error) => {
+    try {
+        await open(url);
+        return {version, skipped};
+    } catch (error) {
         if (!url || !DAMAGED.test(String(error && error.message))) {
             throw error;
         }
-        return before(version).then((older) => openNewest(older, open, before, true));
-    });
+    }
+    return openNewest(await before(version), open, before, true);
 };
 
 /**

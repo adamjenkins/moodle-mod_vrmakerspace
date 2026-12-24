@@ -237,7 +237,8 @@ final class tutor_transcribe_test extends \core_external\tests\externallib_testc
         $this->assertFalse(tutor_transcribe::is_short_wav(substr_replace($long, pack('V', 0), 40, 4)), 'stated size 0');
         $split = substr($long, 0, 36) . 'data' . pack('V', 2) . "\0\0" . substr($long, 36);
         $this->assertFalse(tutor_transcribe::is_short_wav($split), 'a second data part');
-        $before = substr($long, 0, 36) . 'junk' . pack('V', strlen($long) - 44) . substr($long, 44) . 'data' . pack('V', 2) . "\0\0";
+        $before = substr($long, 0, 36) . 'junk' . pack('V', strlen($long) - 44) . substr($long, 44)
+            . 'data' . pack('V', 2) . "\0\0";
         $this->assertFalse(tutor_transcribe::is_short_wav($before), 'sound in front of the data part');
         $short = fake_speech_engine::wav();
         $twice = substr($short, 0, 36) . substr($short, 12, 24) . substr($short, 36);
