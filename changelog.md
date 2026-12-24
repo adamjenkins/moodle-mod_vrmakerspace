@@ -3,6 +3,20 @@
 All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+Version 2026122500, with a database change: `vrmakerspace.lostfiles` and `vrmakerspace_snapshots.losthash`.
+
+### Fixed
+
+- A course restored from a backup made without "Include files" showed empty or broken pieces and said nothing. Teachers now
+  read on the activity's page and the grading page which files were not in the backup and what helps; students read that the
+  work, or the starting model, is not here yet, and are not sent into an empty studio. When a backup with files is restored
+  on the same site, the lost files are put back in the courses that miss them. Mesh selections in a piece put back this way
+  are left out.
+- A backup made without "Include files" says in its log which activity's files it leaves out, and a restore which activity
+  came without them.
+
 ## [0.2.4] - 2026-12-24
 
 ### Added

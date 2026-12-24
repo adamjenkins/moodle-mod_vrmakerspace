@@ -34,7 +34,7 @@
     * actionurl - where the form posts
     * maxgrade - the highest grade, formatted
     * tracked - whether contributions are tracked
-    * hassculptures, sculptures - sessionid, owner, isgroup, status, version, hasversion, lastsaved,
+    * hassculptures, sculptures - sessionid, owner, isgroup, status, version, hasversion, lastsaved, islost (its file is not there),
       viewurl, snapshoturl, quickviewtitle, hasmembers, members (userid, name, inputid, label, value, haserror, error), grouplabel,
       groupinputid, hascontributions, contributions (name, ops, share, added, removed),
       contributionstable (the same as a sortable table, HTML from view_helper::contributions_table()),
@@ -59,6 +59,7 @@
                 "status": "Open",
                 "version": 4,
                 "hasversion": true,
+                "islost": false,
                 "lastsaved": "Tuesday, 27 October 2026, 10:00 AM",
                 "viewurl": "#",
                 "snapshoturl": "#",
@@ -99,12 +100,15 @@
                             {{#str}} status, mod_vrmakerspace {{/str}}: {{status}}.
                             {{#hasversion}}
                                 {{#str}} latestversion, mod_vrmakerspace, {{version}} {{/str}} ({{lastsaved}}).
+                                {{#islost}}{{#str}} notinbackup, mod_vrmakerspace {{/str}}{{/islost}}
+                                {{^islost}}
                                 <button type="button" class="btn btn-secondary btn-sm ms-1" data-action="mod_vrmakerspace-quickview"
                                     data-url="{{snapshoturl}}" data-title="{{quickviewtitle}}"
                                     aria-label="{{#str}} quickview_label, mod_vrmakerspace, {{quickviewtitle}} {{/str}}">
                                     {{#str}} quickview, mod_vrmakerspace {{/str}}
                                 </button>
                                 <a class="ms-1" href="{{viewurl}}">{{#str}} viewin3d, mod_vrmakerspace {{/str}}</a>
+                                {{/islost}}
                             {{/hasversion}}
                             {{^hasversion}}
                                 {{#str}} noversions, mod_vrmakerspace {{/str}}

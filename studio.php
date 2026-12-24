@@ -25,6 +25,7 @@
 
 require_once(__DIR__ . '/../../config.php');
 
+use mod_vrmakerspace\local\lost_files;
 use mod_vrmakerspace\local\studio_helper;
 
 $id = required_param('id', PARAM_INT);
@@ -55,6 +56,16 @@ $PAGE->set_heading(format_string($course->fullname, true, ['context' => context_
 $PAGE->add_body_class('mod_vrmakerspace-studiopage');
 
 $resolved = studio_helper::resolve($vrmakerspace, $cm, $context, (int)$USER->id, $sessionid, $version, $groupid);
+// Work that did not come with a backup would open as an empty piece: the activity's page says what is missing.
+$waiting = lost_files::waiting($vrmakerspace, $context, $resolved['snapshot']);
+if ($waiting !== '') {
+    redirect(
+        new moodle_url('/mod/vrmakerspace/view.php', ['id' => $cm->id] + ($groupid ? ['group' => $groupid] : [])),
+        $waiting,
+        null,
+        \core\output\notification::NOTIFY_WARNING
+    );
+}
 $title = studio_helper::title($resolved['session'], $context, (int)$USER->id, $version ? $resolved['snapshot'] : null);
 $config = studio_helper::config($vrmakerspace, $context, $USER, $resolved);
 // First-use help: the task strip, the next-step tips, the saved state and the people of a group piece.

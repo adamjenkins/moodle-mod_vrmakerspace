@@ -96,5 +96,21 @@ function xmldb_vrmakerspace_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026122400, 'vrmakerspace');
     }
 
+    if ($oldversion < 2026122500) {
+        // What the files were that a backup without files left out.
+        $table = new xmldb_table('vrmakerspace');
+        $field = new xmldb_field('lostfiles', XMLDB_TYPE_TEXT, null, null, null, null, null, 'timemodified');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        $table = new xmldb_table('vrmakerspace_snapshots');
+        $field = new xmldb_field('losthash', XMLDB_TYPE_CHAR, '40', null, null, null, null, 'timecreated');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        upgrade_mod_savepoint(true, 2026122500, 'vrmakerspace');
+    }
+
     return true;
 }

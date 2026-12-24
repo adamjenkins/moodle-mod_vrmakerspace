@@ -25,6 +25,7 @@
 require_once(__DIR__ . '/../../config.php');
 require_once($CFG->dirroot . '/mod/vrmakerspace/lib.php');
 
+use mod_vrmakerspace\local\lost_files;
 use mod_vrmakerspace\local\molecule;
 use mod_vrmakerspace\local\session_manager;
 use mod_vrmakerspace\local\tutorial;
@@ -98,9 +99,11 @@ if (has_capability('mod/vrmakerspace:make', $context)) {
     $session = session_manager::get_or_create_for_user($vrmakerspace, $cm, (int)$USER->id, $groupid);
     if ($session) {
         $snapshots = session_manager::get_snapshots((int)$session->id);
+        $lost = $snapshots ? lost_files::snapshots((int)$vrmakerspace->id, $context) : [];
+        $waiting = lost_files::waiting($vrmakerspace, $context, $snapshots ? end($snapshots) : null);
         $rows = [];
         foreach (array_reverse($snapshots) as $snapshot) {
-            $rows[] = view_helper::snapshot_row($snapshot, $context, $names);
+            $rows[] = view_helper::snapshot_row($snapshot, $context, $names, isset($lost[$snapshot->id]));
         }
         $owner = get_string('yoursculpture', 'vrmakerspace');
         if ((int)$session->groupid) {
@@ -145,6 +148,8 @@ if (has_capability('mod/vrmakerspace:make', $context)) {
             'isclosed' => (int)$session->status === session_manager::STATUS_CLOSED,
             'hasplain' => true,
             'plain' => $plain,
+            // Its saved work, or the model it starts from, was not in the backup the course came from.
+            'waiting' => $waiting,
             'studiourl' => view_helper::studio_url($context, 0, 0, (int)$session->groupid)->out(false),
             'versions' => $rows,
             'hasversions' => !empty($rows),
@@ -171,5 +176,11 @@ if (has_capability('mod/vrmakerspace:viewallsubmissions', $context)) {
 }
 
 echo $OUTPUT->header();
+if (has_capability('mod/vrmakerspace:viewallsubmissions', $context)) {
+    $lostnotice = lost_files::notice($vrmakerspace, $cm, $context);
+    if ($lostnotice !== '') {
+        echo $OUTPUT->notification(s($lostnotice), \core\output\notification::NOTIFY_ERROR, false);
+    }
+}
 echo $OUTPUT->render_from_template('mod_vrmakerspace/view', $templatecontext);
 echo $OUTPUT->footer();

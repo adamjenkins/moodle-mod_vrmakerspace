@@ -38,12 +38,12 @@ class backup_vrmakerspace_activity_structure_step extends backup_activity_struct
      * @return backup_nested_element
      */
     protected function define_structure() {
-        $userinfo = $this->get_setting_value('userinfo');
+        $userinfo = (bool)$this->get_setting_value('userinfo');
 
         $vrmakerspace = new backup_nested_element('vrmakerspace', ['id'], [
             'name', 'intro', 'introformat', 'methods', 'moltarget', 'startmodel', 'workmode', 'connectmode', 'maxusers',
             'trackcontributions', 'grade', 'tutorial', 'tutorai', 'completiontutorial', 'tutorlisten', 'tutorspeak',
-            'timecreated', 'timemodified',
+            'timecreated', 'timemodified', 'lostfiles',
         ]);
 
         $sessions = new backup_nested_element('sessions');
@@ -53,7 +53,7 @@ class backup_vrmakerspace_activity_structure_step extends backup_activity_struct
 
         $snapshots = new backup_nested_element('snapshots');
         $snapshot = new backup_nested_element('snapshot', ['id'], [
-            'version', 'userid', 'opcount', 'filesize', 'timecreated',
+            'version', 'userid', 'opcount', 'filesize', 'timecreated', 'losthash',
         ]);
 
         $contributions = new backup_nested_element('contributions');
@@ -103,6 +103,30 @@ class backup_vrmakerspace_activity_structure_step extends backup_activity_struct
         $vrmakerspace->annotate_files('mod_vrmakerspace', 'startmodel', null);
         $snapshot->annotate_files('mod_vrmakerspace', 'snapshots', 'id');
 
+        // Without "Include files" the activity's own files stay behind: say so in the backup's log.
+        $this->warn_without_files($userinfo);
+
         return $this->prepare_activity_structure($vrmakerspace);
+    }
+
+    /**
+     * Log a warning when "Include files" is off and the activity has files it needs.
+     *
+     * @param bool $userinfo whether the pieces are in the backup
+     * @return void
+     */
+    protected function warn_without_files(bool $userinfo): void {
+        global $DB;
+        if ($this->get_setting_value('files')) {
+            return;
+        }
+        $areas = $userinfo ? ['intro', 'startmodel', 'snapshots'] : ['intro', 'startmodel'];
+        [$in, $params] = $DB->get_in_or_equal($areas, SQL_PARAMS_NAMED);
+        $params += ['contextid' => $this->task->get_contextid(), 'folder' => '.'];
+        $select = "contextid = :contextid AND component = 'mod_vrmakerspace' AND filearea {$in} AND filename <> :folder";
+        if ($DB->record_exists_select('files', $select, $params)) {
+            $name = $DB->get_field('vrmakerspace', 'name', ['id' => $this->task->get_activityid()]);
+            $this->log(get_string('backupwithoutfiles', 'mod_vrmakerspace', $name), backup::LOG_WARNING);
+        }
     }
 }

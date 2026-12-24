@@ -32,9 +32,15 @@ class view_helper {
      * @param \stdClass $snapshot the vrmakerspace_snapshots row
      * @param \context_module $context the activity context
      * @param array $authors user id => full name, filled as users are looked up
+     * @param bool $lost whether its file is not there (lost_files)
      * @return array
      */
-    public static function snapshot_row(\stdClass $snapshot, \context_module $context, array &$authors): array {
+    public static function snapshot_row(
+        \stdClass $snapshot,
+        \context_module $context,
+        array &$authors,
+        bool $lost = false
+    ): array {
         $userid = (int)$snapshot->userid;
         return [
             'version' => (int)$snapshot->version,
@@ -43,8 +49,10 @@ class view_helper {
             'size' => display_size((int)$snapshot->filesize),
             'timecreated' => (int)$snapshot->timecreated,
             'filesize' => (int)$snapshot->filesize,
-            'url' => session_manager::snapshot_url($snapshot, $context)->out(false),
-            'viewurl' => self::studio_url($context, (int)$snapshot->sessionid, (int)$snapshot->version)->out(false),
+            'lost' => $lost,
+            'url' => $lost ? '' : session_manager::snapshot_url($snapshot, $context)->out(false),
+            'viewurl' => $lost ? ''
+                : self::studio_url($context, (int)$snapshot->sessionid, (int)$snapshot->version)->out(false),
         ];
     }
 
@@ -211,10 +219,12 @@ class view_helper {
         $sessions = self::visible_sessions($vrmakerspace, $cm, $context);
         $ids = array_keys($sessions);
         $latests = session_manager::latest_snapshots($ids);
+        $lost = lost_files::snapshots((int)$vrmakerspace->id, $context);
         $summaries = $tracked ? contribution_manager::summaries($ids) : [];
         self::prefetch_names($sessions, $summaries, $context, $names);
         foreach ($sessions as $session) {
             $latest = $latests[(int)$session->id] ?? null;
+            $islost = $latest && isset($lost[$latest->id]);
             $contributions = [];
             if ($tracked) {
                 $summary = $summaries[(int)$session->id] ?? [];
@@ -229,8 +239,9 @@ class view_helper {
                 'lastsaved' => $latest ? userdate($latest->timecreated) : get_string('never'),
                 'lastsavedtime' => $latest ? (int)$latest->timecreated : 0,
                 'status' => self::status_text($session),
-                'url' => $latest ? session_manager::snapshot_url($latest, $context)->out(false) : '',
-                'viewurl' => $latest ? self::studio_url($context, (int)$session->id)->out(false) : '',
+                'lost' => $islost,
+                'url' => $latest && !$islost ? session_manager::snapshot_url($latest, $context)->out(false) : '',
+                'viewurl' => $latest && !$islost ? self::studio_url($context, (int)$session->id)->out(false) : '',
                 'contributions' => implode(', ', $contributions),
                 'tutorial' => $istutorial ? self::tutorial_text($session, $tutorialprogress, $methods, $modelfirst) : '',
                 'managelinks' => $canmanage ? self::manage_links($session, $context) : [],
@@ -397,7 +408,7 @@ class view_helper {
         ];
         $table = [];
         foreach ($rows as $row) {
-            $actions = self::piece_links($row['viewurl'], $row['url']);
+            $actions = self::piece_links($row['viewurl'], $row['url'], [], !empty($row['lost']));
             $table[] = [
                 'cells' => [
                     'version' => (string)(int)$row['version'],
@@ -432,13 +443,20 @@ class view_helper {
      * @param string $viewurl the piece in 3D, or ''
      * @param string $backupurl its file, or ''
      * @param array $managelinks manage_links(), for those who may close and reopen
+     * @param bool $lost whether the file of the version is not there
      * @return string HTML
      */
-    protected static function piece_links(string $viewurl, string $backupurl, array $managelinks = []): string {
+    protected static function piece_links(
+        string $viewurl,
+        string $backupurl,
+        array $managelinks = [],
+        bool $lost = false
+    ): string {
         global $OUTPUT;
         return $OUTPUT->render_from_template('mod_vrmakerspace/piecelinks', [
             'viewurl' => $viewurl,
             'backupurl' => $backupurl,
+            'lost' => $lost,
             'managelinks' => array_values($managelinks),
         ]);
     }
@@ -469,7 +487,7 @@ class view_helper {
         $table = [];
         foreach ($rows as $row) {
             // The same label and explanation as the student's versions table: it is the makerspace's own file.
-            $actions = self::piece_links($row['viewurl'], $row['url'], $row['managelinks']);
+            $actions = self::piece_links($row['viewurl'], $row['url'], $row['managelinks'], !empty($row['lost']));
             $table[] = [
                 'cells' => [
                     'owner' => s($row['owner']),

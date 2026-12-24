@@ -27,6 +27,7 @@
 require_once(__DIR__ . '/../../config.php');
 
 use mod_vrmakerspace\local\grading_helper;
+use mod_vrmakerspace\local\lost_files;
 use mod_vrmakerspace\local\studio_helper;
 
 $id = required_param('id', PARAM_INT);
@@ -75,6 +76,10 @@ $PAGE->requires->js_call_amd('mod_vrmakerspace/quickview-lazy', 'init', [studio_
 
 echo $OUTPUT->header();
 echo $OUTPUT->heading(get_string('grading', 'vrmakerspace'), 3);
+$lostnotice = lost_files::notice($vrmakerspace, $cm, $context);
+if ($lostnotice !== '') {
+    echo $OUTPUT->notification(s($lostnotice), \core\output\notification::NOTIFY_ERROR, false);
+}
 if ((int)$vrmakerspace->grade <= 0) {
     echo $OUTPUT->notification(get_string('notgraded', 'vrmakerspace'), \core\output\notification::NOTIFY_INFO);
 } else {

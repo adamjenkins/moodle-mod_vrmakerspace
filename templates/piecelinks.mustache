@@ -28,12 +28,14 @@
     Context variables required for this template:
     * viewurl - the piece in 3D, or empty
     * backupurl - its file, or empty
+    * lost - whether the version's file is not there (the backup did not have it)
     * managelinks - closing and reopening, for teachers: label, url
 
     Example context (json):
     {
         "viewurl": "#",
         "backupurl": "#",
+        "lost": false,
         "managelinks": [{"label": "Close", "url": "#"}]
     }
 }}
@@ -44,6 +46,9 @@
     {{#backupurl}}
         <a class="me-2" href="{{backupurl}}" title="{{#str}} versionbackup_title, mod_vrmakerspace {{/str}}">{{#str}} versionbackup, mod_vrmakerspace {{/str}}</a>
     {{/backupurl}}
+    {{#lost}}
+        <span class="me-2">{{#str}} notinbackup, mod_vrmakerspace {{/str}}</span>
+    {{/lost}}
     {{#managelinks}}
         <a class="btn btn-secondary btn-sm me-1" href="{{url}}">{{label}}</a>
     {{/managelinks}}

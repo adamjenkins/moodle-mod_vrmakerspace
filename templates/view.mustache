@@ -65,6 +65,7 @@
             "owner": "Your piece",
             "status": "Open",
             "isclosed": false,
+            "waiting": "",
             "hasplain": true,
             "plain": [{"text": "You make a 3D piece on your own."}, {"text": "Your teacher grades your piece, out of 100."}],
             "studiourl": "#",
@@ -143,6 +144,10 @@
                 {{#isclosed}}
                     <div class="alert alert-info">{{#str}} sculptureclosed, mod_vrmakerspace {{/str}}</div>
                 {{/isclosed}}
+                {{#waiting}}
+                    <div class="alert alert-warning">{{waiting}}</div>
+                {{/waiting}}
+                {{^waiting}}
                 {{#hastutorial}}
                     {{#tutorial}}
                         <p class="mod_vrmakerspace-tutorialstatus">{{status}}</p>
@@ -152,6 +157,7 @@
                 {{^hastutorial}}
                     <p><a class="btn btn-primary" href="{{studiourl}}">{{#isclosed}}{{#str}} viewpiece, mod_vrmakerspace {{/str}}{{/isclosed}}{{^isclosed}}{{#str}} openstudio, mod_vrmakerspace {{/str}}{{/isclosed}}</a></p>
                 {{/hastutorial}}
+                {{/waiting}}
                 {{#hascontribution}}
                     <p>{{contribution}}</p>
                 {{/hascontribution}}

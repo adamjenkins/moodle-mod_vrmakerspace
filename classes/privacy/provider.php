@@ -78,6 +78,7 @@ class provider implements
             'version' => 'privacy:metadata:snapshots:version',
             'opcount' => 'privacy:metadata:snapshots:opcount',
             'timecreated' => 'privacy:metadata:snapshots:timecreated',
+            'losthash' => 'privacy:metadata:snapshots:losthash',
         ], 'privacy:metadata:snapshots');
         $collection->add_database_table('vrmakerspace_grades', [
             'userid' => 'privacy:metadata:grades:userid',

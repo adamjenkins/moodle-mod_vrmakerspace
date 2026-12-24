@@ -24,6 +24,7 @@
 
 use mod_vrmakerspace\local\companion_manager;
 use mod_vrmakerspace\local\contribution_manager;
+use mod_vrmakerspace\local\lost_files;
 use mod_vrmakerspace\local\session_manager;
 use mod_vrmakerspace\local\tutorial;
 
@@ -78,6 +79,7 @@ class restore_vrmakerspace_activity_structure_step extends restore_activity_stru
 
         $data = vrmakerspace_clean_instance_data((object)$data);
         $data->course = $this->get_courseid();
+        $data->lostfiles = lost_files::encode(lost_files::decode($data->lostfiles ?? null));
         $newid = $DB->insert_record('vrmakerspace', $data);
         $this->apply_activity_instance($newid);
     }
@@ -140,6 +142,7 @@ class restore_vrmakerspace_activity_structure_step extends restore_activity_stru
         $data->userid = (int)$data->userid ? (int)$this->get_mappingid('user', $data->userid) : 0;
         $data->version = max(1, (int)$data->version);
         $data->opcount = max(0, (int)$data->opcount);
+        $data->losthash = lost_files::clean_hash($data->losthash ?? null);
         if ($DB->record_exists('vrmakerspace_snapshots', ['sessionid' => $data->sessionid, 'version' => $data->version])) {
             return;
         }
@@ -257,7 +260,63 @@ class restore_vrmakerspace_activity_structure_step extends restore_activity_stru
         $this->add_related_files('mod_vrmakerspace', 'intro', null);
         $this->add_related_files('mod_vrmakerspace', 'startmodel', null);
         $this->add_related_files('mod_vrmakerspace', 'snapshots', 'vrmakerspace_snapshot');
+        $this->note_lost_files();
+        // Before the selections get this course's people: that changes the files, and a file is found by its content.
+        lost_files::heal();
         $this->map_selection_authors();
+    }
+
+    /**
+     * Remember what the files were that did not come: the backup lists each file with its SHA-1, also without "Include files".
+     *
+     * @return void
+     */
+    protected function note_lost_files(): void {
+        global $DB;
+        $contextid = $this->task->get_contextid();
+        $vrmakerspaceid = $this->task->get_activityid();
+        $lost = lost_files::decode($DB->get_field('vrmakerspace', 'lostfiles', ['id' => $vrmakerspaceid], MUST_EXIST));
+        $listed = $DB->get_recordset('backup_files_temp', [
+            'backupid' => $this->get_restoreid(),
+            'contextid' => $this->task->get_old_contextid(),
+            'component' => 'mod_vrmakerspace',
+        ], '', 'id, filearea, itemid, info');
+        foreach ($listed as $row) {
+            $file = (object)backup_controller_dbops::decode_backup_temp_info($row->info);
+            $hash = lost_files::clean_hash($file->contenthash ?? null);
+            if ($hash === null || $file->filename === '.') {
+                continue;
+            }
+            $insnapshots = $row->filearea === session_manager::FILEAREA;
+            $itemid = $insnapshots ? (int)$this->get_mappingid('vrmakerspace_snapshot', $row->itemid) : 0;
+            if ($insnapshots && !$itemid) {
+                continue;
+            }
+            $exists = get_file_storage()->file_exists(
+                $contextid,
+                'mod_vrmakerspace',
+                $row->filearea,
+                $itemid,
+                $file->filepath,
+                $file->filename
+            );
+            if ($exists) {
+                continue;
+            }
+            if ($insnapshots) {
+                $DB->set_field('vrmakerspace_snapshots', 'losthash', $hash, ['id' => $itemid]);
+            } else {
+                $path = $file->filepath . $file->filename;
+                $lost[$row->filearea . $path] = ['area' => $row->filearea, 'path' => $path, 'hash' => $hash];
+            }
+        }
+        $listed->close();
+        $json = lost_files::encode(lost_files::decode(lost_files::encode($lost)));
+        $DB->set_field('vrmakerspace', 'lostfiles', $json, ['id' => $vrmakerspaceid]);
+        if (lost_files::snapshots($vrmakerspaceid, context::instance_by_id($contextid)) || $json !== null) {
+            $name = $DB->get_field('vrmakerspace', 'name', ['id' => $vrmakerspaceid]);
+            $this->log(get_string('restoredwithoutfiles', 'mod_vrmakerspace', $name), backup::LOG_WARNING);
+        }
     }
 
     /**

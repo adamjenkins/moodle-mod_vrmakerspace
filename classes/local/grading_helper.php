@@ -179,6 +179,7 @@ final class grading_helper {
 
         $sessions = array_map(fn($item) => $item['session'], $gradable);
         $latests = session_manager::latest_snapshots(array_keys($gradable));
+        $lost = lost_files::snapshots((int)$vrmakerspace->id, $context);
         $summaries = $tracked ? contribution_manager::summaries(array_keys($gradable)) : [];
         $userids = array_merge([], ...array_values(array_map(fn($item) => $item['userids'], $gradable)));
         view_helper::prefetch_names($sessions, $summaries, $context, $names, $userids);
@@ -187,6 +188,7 @@ final class grading_helper {
         foreach ($gradable as $sessionid => $item) {
             $session = $item['session'];
             $latest = $latests[(int)$sessionid] ?? null;
+            $islost = $latest && isset($lost[$latest->id]);
             $members = [];
             foreach ($item['userids'] as $userid) {
                 $name = view_helper::user_name($userid, $context, $names);
@@ -226,9 +228,10 @@ final class grading_helper {
                 'status' => view_helper::status_text($session),
                 'version' => $latest ? (int)$latest->version : 0,
                 'hasversion' => (bool)$latest,
+                'islost' => $islost,
                 'lastsaved' => $latest ? userdate($latest->timecreated) : '',
-                'viewurl' => $latest ? view_helper::studio_url($context, (int)$sessionid)->out(false) : '',
-                'snapshoturl' => $latest ? session_manager::snapshot_url($latest, $context)->out(false) : '',
+                'viewurl' => $latest && !$islost ? view_helper::studio_url($context, (int)$sessionid)->out(false) : '',
+                'snapshoturl' => $latest && !$islost ? session_manager::snapshot_url($latest, $context)->out(false) : '',
                 'quickviewtitle' => $quickviewtitle,
                 'members' => $members,
                 'hasmembers' => !empty($members),
@@ -244,7 +247,7 @@ final class grading_helper {
                 'hasmanagelinks' => !empty($managelinks),
                 // The latest version is one of this piece's (latest_snapshots() of the gradable sessions), read from this
                 // activity's context.
-                'molecule' => $molecules ? molecule::grading_cell($latest, $context, $target, $chemjax) : null,
+                'molecule' => $molecules && !$islost ? molecule::grading_cell($latest, $context, $target, $chemjax) : null,
             ];
         }
         return [
