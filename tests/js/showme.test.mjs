@@ -14,7 +14,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Show me how on a molecule task (owner, 2026-12-22: "when I click it, nothing happens"): the studio's panel has steps
+ * Show me how on a molecule task. A click on it used to do nothing visible there: the studio's panel has steps
  * for Molecules, and styles.css shows them in Molecules instead of hiding the whole panel there.
  *
  * @copyright  2026 Adam Jenkins <adam@wisecat.net>

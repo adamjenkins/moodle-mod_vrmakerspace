@@ -14,8 +14,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Molecule building with the keyboard alone, and what a screen reader hears of it (owner, 2026-12-22: "Yeah, that'd be
- * cool").
+ * Molecule building with the keyboard alone, and what a screen reader hears of it.
  *
  * One atom or bond is the current one: the mouse's own pick (moltools), or a bond. Arrows go from atom to bond to atom,
  * to the nearest one that way on the screen; every other key does something to the current one. An element's letter puts

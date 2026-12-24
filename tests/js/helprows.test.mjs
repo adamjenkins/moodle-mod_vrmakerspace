@@ -14,7 +14,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * What the help panel says and when it is open (owner, 2026-12-22: "That's too many words, right?"): rows of a picture
+ * What the help panel says and when it is open. It is meant to be seen, not read: rows of a picture
  * or key caps and a few words, no paragraphs, with the how in words for screen readers; and More closes the help, which
  * otherwise covers the buttons More brings (Full screen among them).
  *

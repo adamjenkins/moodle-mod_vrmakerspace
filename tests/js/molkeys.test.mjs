@@ -14,8 +14,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Molecules built by key presses alone, through the real engine, and what is said (owner, 2026-12-22: "Yeah, that'd be
- * cool").
+ * Molecules built by key presses alone, through the real engine, and what is said to a screen reader.
  *
  * Run from the repository root: node --test tests/js/molkeys.test.mjs
  *
