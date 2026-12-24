@@ -80,7 +80,7 @@ later activities can be restricted until it is finished. The teacher only ticks 
 the plugin.
 
 - **The tour**: up to 40 steps in five chapters (moving round the 3D view; every sculpting tool; switching to
-  Model; every modelling tool, including turning the mesh into clay; saving, versions, export, VR and working
+  Shapes; every modelling tool, including turning the mesh into clay; saving, versions, export, VR and working
   together). The chapters follow the activity's ways of making: 40 steps with both, 25 with sculpting only, 23 with
     modelling only. There is no chapter about molecules yet. Each step highlights the control it is about. Steps that
   ask for an action end by themselves when

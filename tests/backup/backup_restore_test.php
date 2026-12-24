@@ -313,6 +313,41 @@ final class backup_restore_test extends \advanced_testcase {
     }
 
     /**
+     * A backup made before 0.2.4 has no note of a group member who only selected something: the restore makes it, so that
+     * the person is found when they ask for their data.
+     */
+    public function test_restore_notes_who_selected(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course(['summary' => '']);
+        $vrmakerspace = $gen->create_module('vrmakerspace', ['course' => $course->id, 'workmode' => session_manager::MODE_GROUP]);
+        $group = $gen->create_group(['courseid' => $course->id, 'name' => 'Otters']);
+        [$maker, $picker] = [$gen->create_and_enrol($course, 'student'), $gen->create_and_enrol($course, 'student')];
+        foreach ([$maker, $picker] as $student) {
+            $gen->create_group_member(['groupid' => $group->id, 'userid' => $student->id]);
+        }
+        $generator = $gen->get_plugin_generator('mod_vrmakerspace');
+        $session = $generator->create_session(['vrmakerspaceid' => $vrmakerspace->id, 'groupid' => $group->id]);
+        $mesh = '{"v":[[1,0,0,0]],"f":[],"s":[["u' . $picker->id . '","v",[1]]]}';
+        $data = $generator->snapshot_data_with_mesh($mesh, 'deflate-raw');
+        $generator->replace_file(
+            $generator->create_snapshot($session, (int)$maker->id),
+            \context_module::instance($vrmakerspace->cmid),
+            $data
+        );
+        $DB->delete_records('vrmakerspace_contrib');
+
+        $newcourseid = $this->backup_and_restore($course);
+
+        $restored = $DB->get_record('vrmakerspace', ['course' => $newcourseid], '*', MUST_EXIST);
+        $cm = get_coursemodule_from_instance('vrmakerspace', $restored->id, $newcourseid, false, MUST_EXIST);
+        $contexts = \mod_vrmakerspace\privacy\provider::get_contexts_for_userid((int)$picker->id)->get_contextids();
+        $this->assertContainsEquals(\context_module::instance($cm->id)->id, $contexts);
+    }
+
+    /**
      * A version whose mesh part cannot be read does not stop a restore: it comes with its clay and an empty mesh.
      */
     public function test_restore_unreadable_version(): void {

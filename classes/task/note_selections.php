@@ -17,8 +17,6 @@
 namespace mod_vrmakerspace\task;
 
 use mod_vrmakerspace\local\contribution_manager;
-use mod_vrmakerspace\local\mesh_section;
-use mod_vrmakerspace\local\session_manager;
 
 /**
  * Note who has a selection in the versions of group pieces saved before release 0.2.4, which notes it when it saves
@@ -42,12 +40,7 @@ class note_selections extends \core\task\adhoc_task {
             if (!$cm) {
                 continue;
             }
-            $context = \context_module::instance($cm->id);
-            foreach (session_manager::get_snapshots((int)$session->id) as $snapshot) {
-                $file = session_manager::get_snapshot_file($snapshot, $context);
-                $authors = $file ? mesh_section::authors($file->get_content()) : [];
-                contribution_manager::note_selections($session, $authors ?? []);
-            }
+            contribution_manager::note_saved_selections($session, \context_module::instance($cm->id));
         }
         $sessions->close();
     }

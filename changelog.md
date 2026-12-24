@@ -59,7 +59,8 @@ All notable changes to this plugin are documented here. The format follows
 - Group pieces: only groups that are for activities (`participation`) get one. A group that already has a saved piece keeps it, and its
   members go on working on it.
 - Privacy: a group member whose only trace is a selection in a saved version is found (`contribution_manager::note_selections()`;
-  the upgrade step 2026122400 queues `\mod_vrmakerspace\task\note_selections` for the versions saved before). People who had left
+  the upgrade step 2026122400 queues `\mod_vrmakerspace\task\note_selections` for the versions saved before, and a restore does the same for an
+  older backup). People who had left
   the group by then are not. The STUN and TURN servers of pair work are declared.
 - **No English sentence is left in the scripts** (`amd/src`, `js/engine`): errors carry short codes and `amd/src/failures-lazy.js`
   turns them into strings of the language file (14 new `failure_*` strings, `studio_failedplain`). This covers what the

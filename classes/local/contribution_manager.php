@@ -136,6 +136,24 @@ final class contribution_manager {
     }
 
     /**
+     * Note the members of a group who have a selection in any version its piece has, for versions that were not saved here
+     * by this release: those of before it, and those of a restored backup made before it.
+     *
+     * @param \stdClass $session the session row; a piece of one person needs no note
+     * @param \context_module $context the activity's context
+     */
+    public static function note_saved_selections(\stdClass $session, \context_module $context): void {
+        if (!(int)$session->groupid) {
+            return;
+        }
+        foreach (session_manager::get_snapshots((int)$session->id) as $snapshot) {
+            $file = session_manager::get_snapshot_file($snapshot, $context);
+            $authors = $file ? mesh_section::authors($file->get_content()) : null;
+            self::note_selections($session, $authors ?? []);
+        }
+    }
+
+    /**
      * The members' shares of a piece, largest first.
      *
      * A share is the mean of the user's part of all the edits (clay strokes and mesh edits alike) and of

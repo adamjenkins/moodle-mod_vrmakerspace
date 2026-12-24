@@ -23,6 +23,7 @@
  */
 
 use mod_vrmakerspace\local\companion_manager;
+use mod_vrmakerspace\local\contribution_manager;
 use mod_vrmakerspace\local\session_manager;
 use mod_vrmakerspace\local\tutorial;
 
@@ -303,6 +304,8 @@ class restore_vrmakerspace_activity_structure_step extends restore_activity_stru
                 $a = ['piece' => (int)$newid, 'version' => $version];
                 $this->log(get_string('log_meshemptied', 'vrmakerspace', $a), backup::LOG_WARNING);
             }
+            // The groups' members are restored by now (the course's step comes before its activities).
+            contribution_manager::note_saved_selections($session, $context);
         }
     }
 }
