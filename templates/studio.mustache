@@ -62,8 +62,6 @@
     * goal - the task strip: name, intro (plain text, may be empty), facts (list of {text})
     * hints - the next-step tips, plain text: clay, claydone, clayempty, claymesh, shapespick, shapesact, shapesdone,
       shapesempty
-    * emptystart - true when the piece starts from nothing
-    * meshstart - true when the piece starts from a polygon cube (no clay)
     * lastsaved - when the piece was last saved (unix time, 0 when never)
     * hasmembers, members - the people of a group piece: list of {name, you}
 
@@ -85,8 +83,6 @@
         "goal": {"name": "Make a head", "intro": "A head with two ears.", "facts": [{"text": "Saves itself every minute"}]},
         "hints": {"clay": "Drag on the clay.", "claydone": "Nice.", "shapesdone": "Done.", "clayempty": "Empty.", "claymesh": "No clay yet.", "shapespick": "Click a side.",
             "shapesact": "Drag it.", "shapesempty": "Empty."},
-        "emptystart": false,
-        "meshstart": false,
         "lastsaved": 0,
         "hasmembers": true,
         "members": [{"name": "Sam", "you": true}, {"name": "Alex", "you": false}]
@@ -612,9 +608,7 @@
         {{^readonly}}
             {{^tutorial}}
             {{#hints}}
-            <div class="mod_vrmakerspace-hint d-none" data-region="hint" role="status" aria-live="polite"
-                    data-emptystart="{{#emptystart}}1{{/emptystart}}{{^emptystart}}0{{/emptystart}}"
-                    data-meshstart="{{#meshstart}}1{{/meshstart}}{{^meshstart}}0{{/meshstart}}">
+            <div class="mod_vrmakerspace-hint d-none" data-region="hint" role="status" aria-live="polite">
                 <span class="mod_vrmakerspace-hinttext" data-hint="clay">{{clay}}</span>
                 <span class="mod_vrmakerspace-hinttext" data-hint="claydone" data-highlight="tool:carve tool:smooth">{{claydone}}</span>
                 <span class="mod_vrmakerspace-hinttext" data-hint="shapesdone">{{shapesdone}}</span>

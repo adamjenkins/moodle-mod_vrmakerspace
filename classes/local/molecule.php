@@ -307,13 +307,13 @@ final class molecule {
     }
 
     /**
-     * A Hill formula as ChemJax writes it: counts as subscripts, 'C2H6O' as 'C_2H_6O'.
+     * A Hill formula as ChemJax writes it: counts as subscripts, 'C2H6O' as 'C_2H_6O' and 'C12' as 'C_{12}'.
      *
      * @param string $formula a Hill formula
      * @return string
      */
     public static function chemjax_label(string $formula): string {
-        return preg_replace('/(\d+)/', '_$1', $formula);
+        return preg_replace(['/\d{2,}/', '/(?<=[A-Za-z])\d/'], ['_{$0}', '_$0'], $formula);
     }
 
     /**

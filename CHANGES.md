@@ -36,6 +36,8 @@
 - Privacy: group members who only selected something in a piece are found when they ask for their data or its deletion. The
   upgrade queues one task that looks through the group pieces saved so far. The STUN and TURN servers that pair work may
   use are named in the privacy description.
+- Formulas drawn by ChemJax on the grading page show counts of two digits right, as in C8H10N4O2.
+- The studio's tips go by what is in the piece now: a piece that holds shapes is no longer called empty.
 - VR room 0.2.1 or later is needed, as before.
 
 Known gaps: tested on Moodle 5.3 in Chromium only; not yet tested in a VR headset, in Firefox or Safari, or with real voice

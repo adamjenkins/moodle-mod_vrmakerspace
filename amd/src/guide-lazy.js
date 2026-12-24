@@ -190,31 +190,33 @@ export const segmentsLabelKey = (action) => (SEGMENT_ACTIONS.includes(action) ? 
  * Which next-step tip shows, if any.
  *
  * @param {Object} state {method: 'sculpt'|'model'|'molecule', changes: number (own changes this visit), selected: number (items
- *     picked), emptystart: boolean, meshstart: boolean (a polygon cube, no clay), closed: boolean}
+ *     picked), has: {clay: boolean, shapes: boolean, molecule: boolean}|null (what is in the piece now, null before it is
+ *     loaded), closed: boolean}
  * @returns {string} 'clay', 'claydone', 'clayempty', 'claymesh', 'shapespick', 'shapesact', 'shapesdone', 'shapesempty' or ''
  *     for none.
  */
 export const tipFor = (state) => {
     // Molecules has its own line in its panel (molempty, the task): no tip over the piece.
-    if (state.closed || state.changes >= TIP_CHANGES || state.method === 'molecule') {
+    if (state.closed || state.changes >= TIP_CHANGES || state.method === 'molecule' || !state.has) {
         return '';
     }
-    if (state.method === 'model') {
-        if (state.emptystart && state.changes === 0 && !state.selected) {
-            return 'shapesempty';
-        }
-        if (state.changes > 0) {
-            return 'shapesdone';
-        }
-        return state.selected ? 'shapesact' : 'shapespick';
-    }
-    if (state.meshstart && state.changes === 0) {
-        return 'claymesh';
-    }
+    const model = state.method === 'model';
     if (state.changes > 0) {
-        return 'claydone';
+        return model ? 'shapesdone' : 'claydone';
     }
-    return state.emptystart ? 'clayempty' : 'clay';
+    const {clay, shapes, molecule} = state.has;
+    if (!clay && !shapes && !molecule) {
+        return model ? 'shapesempty' : 'clayempty';
+    }
+    // With something else in the piece only, neither "empty" nor "click the shape" is true: no tip.
+    if (model) {
+        const pick = shapes ? 'shapespick' : '';
+        return state.selected ? 'shapesact' : pick;
+    }
+    if (clay) {
+        return 'clay';
+    }
+    return shapes ? 'claymesh' : '';
 };
 
 /**
@@ -260,7 +262,7 @@ export const savedText = (words, lastsaved, pending, now) => {
  * Start the first-use help.
  *
  * @param {HTMLElement} root The studio root.
- * @param {Object} options {readonly, state(): {method, tool, action, selected}, onToolsChange()}
+ * @param {Object} options {readonly, state(): {selected, has} (see tipFor()), onToolsChange()}
  * @returns {Object} {refresh(), setMethod(name), changed(), saved(), peers(names), dispose()}
  */
 export const createGuide = (root, options) => {
@@ -319,8 +321,7 @@ export const createGuide = (root, options) => {
             method: method,
             changes: changes,
             selected: Number(now.selected) || 0,
-            emptystart: hint.dataset.emptystart === '1',
-            meshstart: hint.dataset.meshstart === '1',
+            has: now.has || null,
             closed: tipclosed || readonly,
         });
         let targets = '';

@@ -286,7 +286,7 @@ final class studio_helper {
      * @param \stdClass $user the user
      * @param array $resolved what resolve() returned
      * @param array $config what config() returned
-     * @return array{goal: array|null, hints: array, emptystart: bool, meshstart: bool, lastsaved: int,
+     * @return array{goal: array|null, hints: array, lastsaved: int,
      *     hasmembers: bool, members: array, waitingtext: string}
      */
     public static function guide_context(
@@ -372,8 +372,6 @@ final class studio_helper {
         return [
             'goal' => $goal,
             'hints' => $hints,
-            'emptystart' => ($config['model'] ?? '') === session_manager::MODEL_EMPTY,
-            'meshstart' => ($config['model'] ?? '') === session_manager::MODEL_MESHCUBE,
             'lastsaved' => $lastsaved,
             'hasmembers' => count($members) > 1,
             'members' => $members,

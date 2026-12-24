@@ -1105,6 +1105,18 @@ const startElement = (root) => {
 };
 
 /**
+ * What is in the piece now, as it is drawn.
+ *
+ * @param {Object} engine The engine client.
+ * @returns {{clay: boolean, shapes: boolean, molecule: boolean}}
+ */
+const pieceHas = (engine) => ({
+    clay: engine.meshes().length > 0,
+    shapes: !!engine.poly && engine.poly.meshes().length > 0,
+    molecule: !!engine.molview && engine.molview.meshes().length > 0,
+});
+
+/**
  * Tell the guide about the person's own changes (its tip goes after a few, and the saved state shows them). A stroke
  * is many ops and one change.
  *
@@ -1287,6 +1299,7 @@ const run = (root, config, strings, extra) => {
         readonly: readonly,
         state: () => ({
             selected: modeltools && method === 'model' ? modeltools.selection().items.length : 0,
+            has: started ? pieceHas(engine) : null,
         }),
         onToolsChange: () => toolbar.refresh(),
     });
@@ -1949,6 +1962,16 @@ const run = (root, config, strings, extra) => {
             messageByKey('undoreset');
         }
     });
+    // The tip goes by what is in the piece, whoever puts it there or takes it away.
+    let had = '';
+    const refreshHas = () => {
+        const has = JSON.stringify(pieceHas(engine));
+        if (started && has !== had) {
+            had = has;
+            guide.refresh();
+        }
+    };
+    ['chunks', 'polymesh', 'molecule'].forEach((type) => unsubscribers.push(engine.on(type, refreshHas)));
     unsubscribers.push(engine.on('rejected', (detail) => Log.debug(detail)));
     unsubscribers.push(engine.on('polymesh', (detail) => {
         const data = detail && detail.openEdges ? detail : engine.polydata();
@@ -2283,6 +2306,7 @@ const run = (root, config, strings, extra) => {
             return null;
         }
         started = true;
+        guide.refresh();
         if (loading) {
             loading.classList.add('d-none');
         }

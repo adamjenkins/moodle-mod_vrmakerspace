@@ -240,6 +240,9 @@ final class molecule_test extends \advanced_testcase {
         $this->assertSame('ClH', molecule::formula_html('ClH', $context, false));
         $this->assertSame('C_2H_6O', molecule::chemjax_label('C2H6O'));
         $this->assertSame('H_2O_4S', molecule::chemjax_label('H2O4S'));
+        // A count of two digits needs braces, or ChemJax lowers its first digit only.
+        $this->assertSame('C_8H_{10}N_4O_2', molecule::chemjax_label('C8H10N4O2'));
+        $this->assertSame('C_{12}H_{22}O_{11}', molecule::chemjax_label('C12H22O11'));
         if (!class_exists('\filter_chemjax\text_filter')) {
             $this->assertFalse(molecule::chemjax_active($context));
         }

@@ -67,6 +67,8 @@ All notable changes to this plugin are documented here. The format follows
   studio, the live status, saving, exporting, the quick view, the tutor and the VR button say when something fails; what Moodle's web
   services answer is shown as before, what a browser says goes to the console only. Thanks to Volodymyr Dovhan
   (volodymyrdovhan) for the report (#1).
+- `molecule::chemjax_label()` puts counts of two digits in braces; ChemJax lowered only their first digit.
+- `tipFor()` (`amd/src/guide-lazy.js`) goes by what is in the piece now, not by how it began: a piece with only shapes was called empty.
 - In Full screen the Export menu opens inside the studio; it opened behind the 3D view (30d9eed).
 - The help panel is below the tool bar at every size and is no longer empty in Full screen (c35701c).
 
