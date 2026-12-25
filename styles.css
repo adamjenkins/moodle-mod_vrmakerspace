@@ -890,7 +890,7 @@
     }
 }
 
-/* The suite's shared chrome (dev-docs/mavr/POLISH-ROUND-2026-11-26.md, "Chrome"): everything that floats over the 3D
+/* The look the VR plugins share: everything that floats over the 3D
    view is a translucent dark glass panel with light text and amber for the next step and focus. The toolbar on the
    page keeps Moodle's own look. */
 .mod_vrmakerspace-studio .mod_vrmakerspace-pictures,
@@ -1367,7 +1367,7 @@
     /* The More sheet: an even grid of tiles, four to a row across the whole width, each group's name above it, Add
        shape in its group; it scrolls on its own, and its last row can scroll above a site's floating button in the
        bottom right corner (local_accessibility's launcher, 44 px). It takes two fifths of the 3D view, about a third
-       of a phone's screen, so most of the piece stays in sight (owner, 2026-12-05; a plain percentage, as Moodle's
+       of a phone's screen, so most of the piece stays in sight (a plain percentage, as Moodle's
        stylelint refuses min() with mixed units). */
     .mod_vrmakerspace-studio.mod_vrmakerspace-phone:not(.mod_vrmakerspace-basic) .mod_vrmakerspace-tray {
         max-height: 40%;

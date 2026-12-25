@@ -42,7 +42,7 @@ final class tutorial_test extends \advanced_testcase {
     }
 
     /**
-     * The steps follow the contract's order, and the ways of making choose the chapters.
+     * The steps follow the tour's order, and the ways of making choose the chapters.
      */
     public function test_applicable_steps(): void {
         $both = tutorial::applicable_steps('both');

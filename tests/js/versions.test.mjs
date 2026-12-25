@@ -134,3 +134,20 @@ test('a piece too large without selections is refused after the second try, any 
     await assert.rejects(saveFitting(closed.upload), {errorcode: 'cannotsculpt'});
     assert.deepEqual(closed.tries, [true]);
 });
+
+test('selections with more ids than any group could select are left out, the piece and the others stay', () => {
+    const most = 4000000;
+    const read = (...counts) => {
+        const rows = counts.map((n, at) => '["u' + at + '","v",[' + new Array(n).fill(1).join(',') + ']]');
+        const doc = parseDoc(new TextEncoder().encode('{"v":[[1,0,0,0]],"f":[],"s":[' + rows.join(',') + ']}'));
+        assert.equal(doc.verts.size, 1);
+        return Array.from(doc.sel.keys());
+    };
+    assert.deepEqual(read(most), ['u0']);
+    assert.deepEqual(read(most + 1, 5), ['u1']);
+    assert.deepEqual(read(most / 2, most / 2 + 1, 5), ['u0', 'u2'], 'all of them count together');
+    // The writer keeps to the same number, so that nothing it writes is refused or read differently.
+    const doc = crowded(2, 3);
+    doc.sel.set('u9', {md: 'v', items: new Array(most).fill(1)});
+    assert.deepEqual(Array.from(parseDoc(serializeDoc(doc)).sel.keys()), ['u0', 'u1']);
+});

@@ -14,7 +14,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * The steps of the studio's guided tour (TUTORIAL-CONTRACT.md §3), as data: key, chapter, the ways of making a step
+ * The steps of the studio's guided tour, as data: key, chapter, the ways of making a step
  * applies to, its kind, the tutor's demonstration, what it points at, the method the studio is put in for it, and,
  * for an action step, the condition that ends it.
  *

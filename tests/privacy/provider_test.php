@@ -531,4 +531,46 @@ final class provider_test extends provider_testcase {
         (new \mod_vrmakerspace\task\note_selections())->execute();
         $this->assertEquals([$team->id], provider::get_contexts_for_userid((int)$dora->id)->get_contextids());
     }
+
+    /**
+     * Once a member's data are deleted, the file of a version they saved for the group does not name them either: not one
+     * saved now, one saved again a moment later, or one from which their selection is taken.
+     */
+    public function test_files_of_kept_versions_name_nobody(): void {
+        $team = \context_module::instance($this->team->cmid);
+        $maker = $this->getDataGenerator()->get_plugin_generator('mod_vrmakerspace');
+        $save = fn(string $tag, int $seq) => session_manager::save_snapshot(
+            $this->groupsession,
+            $team,
+            (int)$this->alice->id,
+            $maker->snapshot_data($tag, $seq)
+        );
+        $first = $save('new', 20);
+        $this->assertEquals($first->id, $save('again', 21)->id, 'the same version, saved again');
+        $data = str_replace('"s":[]', '"s":[["u' . $this->alice->id . '","f",[1]]]', $maker->snapshot_data('mine', 22));
+        $data = substr_replace($data, pack('V', strlen($data) - 48), 44, 4);
+        session_manager::save_snapshot($this->groupsession, $team, (int)$this->bob->id, $data);
+
+        provider::delete_data_for_user(new approved_contextlist($this->alice, 'mod_vrmakerspace', [$team->id]));
+
+        $files = get_file_storage()->get_area_files($team->id, 'mod_vrmakerspace', 'snapshots', false, 'id', false);
+        $this->assertCount(4, $files);
+        foreach ($files as $file) {
+            $this->assertEmpty($file->get_userid(), $file->get_filename());
+        }
+    }
+
+    /**
+     * The upgrade takes the names off the files of versions saved before.
+     */
+    public function test_upgrade_takes_names_off_files(): void {
+        global $CFG, $DB;
+        require_once($CFG->libdir . '/upgradelib.php');
+        require_once($CFG->dirroot . '/mod/vrmakerspace/db/upgrade.php');
+        $files = ['component' => 'mod_vrmakerspace', 'filearea' => 'snapshots'];
+        $DB->set_field('files', 'userid', $this->alice->id, $files);
+        set_config('version', 2026122500, 'mod_vrmakerspace');
+        xmldb_vrmakerspace_upgrade(2026122500);
+        $this->assertSame(0, $DB->count_records('files', $files + ['userid' => $this->alice->id]));
+    }
 }

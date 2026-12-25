@@ -300,3 +300,27 @@ test('bad files and missing uploads are refused', async() => {
     assert.throws(() => fillUpload(grid(), objFile([[[0, 0, 0], [0, 0, 0], [0, 0, 0]]]), 'obj'), /^Error: modelempty:flat$/);
     await assert.rejects(Engine.create({model: 'upload'}), /^Error: modelbad:missing$/);
 });
+
+test('a GLB file whose nodes are not trees is refused, not followed along every way', () => {
+    const chain = (nodes) => {
+        const file = glbFile(box(1, 1, 1), {});
+        const view = new DataView(file.buffer);
+        const old = view.getUint32(12, true);
+        const json = JSON.parse(new TextDecoder().decode(file.subarray(20, 20 + old)));
+        json.nodes = nodes;
+        const plain = JSON.stringify(json);
+        const text = new TextEncoder().encode(plain + ' '.repeat((4 - plain.length % 4) % 4));
+        const out = new Uint8Array(file.length - old + text.length);
+        out.set(file.subarray(0, 20), 0);
+        out.set(text, 20);
+        out.set(file.subarray(20 + old), 20 + text.length);
+        new DataView(out.buffer).setUint32(8, out.length, true);
+        new DataView(out.buffer).setUint32(12, text.length, true);
+        return out;
+    };
+    const refused = /^Error: modelbad:glbnodes$/;
+    assert.throws(() => parseModel(chain([{children: [1, 1]}, {children: [2, 2]}, {}]), 'glb'), refused, 'a shared child');
+    assert.throws(() => parseModel(chain([{children: [1]}, {children: [0]}]), 'glb'), refused, 'its own ancestor');
+    assert.equal(parseModel(chain([{children: [1, 2]}, {mesh: 0}, {mesh: 0}]), 'glb').length, 2 * 12 * 9,
+        'two nodes may show one mesh');
+});

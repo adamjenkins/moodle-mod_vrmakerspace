@@ -16,6 +16,8 @@
 
 namespace mod_vrmakerspace\backup;
 
+use core_courseformat\formatactions;
+use mod_vrmakerspace\local\lost_files;
 use mod_vrmakerspace\local\session_manager;
 
 defined('MOODLE_INTERNAL') || die();
@@ -342,5 +344,93 @@ final class restore_without_files_test extends \advanced_testcase {
         $this->assertStringContainsString($name, $log);
         [, $log] = $this->back_up($course, true);
         $this->assertStringNotContainsString($name, $log);
+    }
+
+    /**
+     * What a doctored backup can note as a lost file does not stop anybody else's restore: a file name longer than Moodle
+     * can store, for content that another activity has.
+     */
+    public function test_an_impossible_lost_file_stops_no_restore(): void {
+        global $DB;
+        $course = $this->owl_course();
+        $doctored = $this->getDataGenerator()->create_module('vrmakerspace', ['course' => $course->id]);
+        $note = json_encode([['area' => 'intro', 'path' => '/' . str_repeat('n', 300), 'hash' => sha1('a picture of a nest')]]);
+        $DB->set_field('vrmakerspace', 'lostfiles', $note, ['id' => $doctored->id]);
+        $other = $this->getDataGenerator()->create_course(['summary' => '']);
+        $mine = $this->getDataGenerator()->create_module('vrmakerspace', ['course' => $other->id]);
+
+        $this->assertNotNull(formatactions::cm($other)->duplicate((int)$mine->cmid));
+        $this->assertSame(2, $DB->count_records('vrmakerspace', ['course' => $other->id]));
+        $this->assertSame($note, $DB->get_field('vrmakerspace', 'lostfiles', ['id' => $doctored->id]));
+    }
+
+    /**
+     * A folder or a file name of 255 characters can be noted, a longer one cannot.
+     */
+    public function test_lengths_of_a_lost_file(): void {
+        $row = fn(string $path) => json_encode([['area' => 'intro', 'path' => $path, 'hash' => sha1('x')]]);
+        $this->assertCount(1, lost_files::decode($row('/' . str_repeat('é', 255))));
+        $this->assertCount(0, lost_files::decode($row('/' . str_repeat('é', 256))));
+        $this->assertCount(1, lost_files::decode($row('/' . str_repeat('d', 253) . '/a.png')));
+        $this->assertCount(0, lost_files::decode($row('/' . str_repeat('d', 254) . '/a.png')));
+    }
+
+    /**
+     * A version whose content this site's file pool has lost is not put back empty: it stays noted, and comes back with the
+     * content.
+     */
+    public function test_unreadable_content_is_not_put_back(): void {
+        global $CFG, $DB;
+        $course = $this->owl_course();
+        $context = \context_module::instance($this->activity($course)->id);
+        $source = $DB->get_record('vrmakerspace_snapshots', ['version' => 2], '*', MUST_EXIST);
+        $content = session_manager::get_snapshot_file($source, $context)->get_content();
+        $hash = sha1($content);
+        $generator = $this->getDataGenerator()->get_plugin_generator('mod_vrmakerspace');
+        $session = $generator->create_session(['vrmakerspaceid' => $this->activity($course)->instance,
+            'userid' => $this->newcomer->id]);
+        $lostid = $DB->insert_record('vrmakerspace_snapshots', (object)['sessionid' => $session->id, 'version' => 1,
+            'userid' => $this->newcomer->id, 'opcount' => 1, 'filesize' => 7, 'timecreated' => 1, 'losthash' => $hash]);
+        $pool = "{$CFG->dataroot}/filedir/" . substr($hash, 0, 2) . '/' . substr($hash, 2, 2) . '/' . $hash;
+        $state = function () use ($DB, $lostid, $context): array {
+            $row = $DB->get_record('vrmakerspace_snapshots', ['id' => $lostid], '*', MUST_EXIST);
+            $file = session_manager::get_snapshot_file($row, $context);
+            return [$file ? (int)$file->get_filesize() : null, $row->losthash, (int)$row->filesize];
+        };
+
+        unlink($pool);
+        // Unfixed, PHP warns here that the file cannot be read; what counts is what is stored.
+        set_error_handler(fn() => true);
+        try {
+            lost_files::heal();
+        } finally {
+            restore_error_handler();
+        }
+        $this->assertSame([null, $hash, 7], $state());
+
+        // Content that is there but damaged is no better.
+        file_put_contents($pool, 'damaged');
+        lost_files::heal();
+        $this->assertSame([null, $hash, 7], $state());
+
+        file_put_contents($pool, $content);
+        lost_files::heal();
+        $this->assertSame([strlen($content), null, strlen($content)], $state());
+    }
+
+    /**
+     * The files of restored versions name nobody, also when the backup is from before that was so.
+     */
+    public function test_restored_files_name_nobody(): void {
+        global $DB;
+        $course = $this->owl_course();
+        $files = ['component' => 'mod_vrmakerspace', 'filearea' => session_manager::FILEAREA];
+        $DB->set_field('files', 'userid', $this->student->id, $files);
+        [$folder] = $this->back_up($course, true);
+        $this->forget($course);
+        $restored = $this->restore($folder);
+        $this->assertNotContains(null, $this->versions($restored));
+        $this->assertSame(0, $DB->count_records_select('files', 'component = :component AND filearea = :filearea
+            AND userid IS NOT NULL', $files));
     }
 }

@@ -14,7 +14,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * The help panel against the docked tool bar (owner, 2026-12-22: at 1600x900 the panel's title and its Mouse, Trackpad
+ * The help panel against the docked tool bar (at 1600x900 the panel's title and its Mouse, Trackpad
  * and Touch headings were under the bar). Works out from styles.css where the panel's top and bottom come for a bar and
  * a 3D view of given heights, with the panel as tall as it may be: its top is below the bar, or, where there is too
  * little room for that, the panel is over the bar; it never leaves the view.

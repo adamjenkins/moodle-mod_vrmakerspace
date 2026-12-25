@@ -45,7 +45,7 @@
 
 import {BORDER, Grid, CHUNK} from './grid.js';
 import {fillMeshModel, fillModel, isModel} from './models.js';
-import {fillMesh, fillUpload, FORMATS} from './meshimport.js';
+import {fillMesh, fillUpload, fillWork, FORMATS} from './meshimport.js';
 import {MAX_ID, READ_MARGIN, applyOp, cleanOp, copyBox, createWork, footprint, isStrokeKind} from './ops.js';
 import {History} from './history.js';
 import {MeshHistory, PolyDoc, bakeGroups} from './polymesh.js';
@@ -55,13 +55,20 @@ import {isEpoch, readSnapshot, writeSnapshot, MIN_DIM, MAX_DIM, MIN_VOXEL, MAX_V
 /** Voxels a mesh chunk depends on below its first cell and above its last (surface nets + normals). */
 const MESH_MARGIN = 3;
 
-/** Default grid edge in voxels, voxel size in metres and band in voxels (§2 of the build contract). */
+/** Default grid edge in voxels, voxel size in metres and band in voxels. */
 export const DEFAULT_DIMS = 128;
 export const DEFAULT_VOXEL = 0.004;
 export const BAND_VOXELS = 3;
 
 /** Voxels added around the band when baking the mesh into the clay. */
 const BAKE_MARGIN = 2;
+
+/**
+ * Most work of one mbake (fillWork(), over all groups), ten to fifteen seconds of a computer: everyone's engine does it, and
+ * nothing else meanwhile. A sphere of 19,800 faces as wide as the grid is 21 million, 100 sticks across the whole grid that
+ * all touch each other are 116 million.
+ */
+const MAX_BAKE_WORK = 250000000;
 
 /** Refused own ops kept for the main thread until it collects them. */
 const MAX_REFUSALS = 64;
@@ -163,7 +170,7 @@ export class Engine {
      *
      * @param {{dims: (number|undefined), voxel: (number|undefined), model: (string|undefined),
      *     upload: ({bytes: (ArrayBuffer|ArrayBufferView), format: string}|null|undefined),
-     *     snapshot: (ArrayBuffer|ArrayBufferView|null|undefined)}} [options] dims (8..256, default 128)
+     *     snapshot: (ArrayBuffer|ArrayBufferView|null|undefined)}} [options] dims (8..128, default 128)
      *     and voxel (metres, default 0.004) for a new grid; model 'lump' (default), 'sphere', 'cube',
      *     'empty', 'meshcube' (no clay, a polygon cube) or 'upload' (the uploaded model in upload: an STL, OBJ
      *     or glTF binary file, see meshimport.js); snapshot a VRSC file, whose dimensions, voxel, mesh, seq and
@@ -714,16 +721,17 @@ export class Engine {
      * The confirmed mesh as a field. Overlapping parts are voxelised apart: counted together, their overlap
      * would come out hollow.
      *
+     * @param {Float64Array[]} groups The mesh's triangles (bakeGroups()).
      * @returns {Grid|null} A new grid, or null when the mesh encloses no voxel.
      */
-    bakeSolid() {
+    bakeSolid(groups) {
         const C = this.C;
         const solid = new Grid(C.nx, C.ny, C.nz, C.voxel, C.band);
         const temp = new Grid(C.nx, C.ny, C.nz, C.voxel, C.band);
         const out = solid.data;
         const from = temp.data;
         out.fill(temp.levels[temp.levels.length - 1]);
-        bakeGroups(this.MC).forEach((tris) => {
+        groups.forEach((tris) => {
             fillMesh(temp, tris);
             for (let idx = 0; idx < out.length; idx++) {
                 if (from[idx] < out[idx]) {
@@ -777,7 +785,7 @@ export class Engine {
     /**
      * mbake: the whole mesh into the clay layer, as one stroke of both layers. Voxelises the mesh on a temporary
      * grid, keeps the lower distance of clay and mesh in the mesh's box, and deletes every face and vertex.
-     * Refused 'empty' when there are no faces.
+     * Refused 'empty' when there are no faces, and 'limit' when it would take too long (MAX_BAKE_WORK).
      *
      * @param {object} c Clean mbake op with an author.
      * @returns {{min: number[], max: number[]}|null} The voxel box written in C, or null.
@@ -790,7 +798,12 @@ export class Engine {
             return null;
         }
         const box = this.bakeBox();
-        const solid = box ? this.bakeSolid() : null;
+        const groups = box ? bakeGroups(MC) : [];
+        if (groups.reduce((work, tris) => work + fillWork(C, tris), 0) > MAX_BAKE_WORK) {
+            this.refusal = 'limit';
+            return null;
+        }
+        const solid = box ? this.bakeSolid(groups) : null;
         if (!solid) {
             // An open sheet encloses nothing: turning it into clay would only make it disappear.
             this.refusal = 'nosolid';

@@ -46,7 +46,8 @@ final class lost_files {
     }
 
     /**
-     * The lost files of an activity itself as they are stored, with only what they can hold.
+     * The lost files of an activity itself as they are stored, with only what they can hold: a folder or a file name longer
+     * than Moodle can store is left out, as such a file cannot have come from a site.
      *
      * @param mixed $json the lostfiles field, from the database or a backup
      * @return array[] 'area/path' => [area, path (with the file name), hash]
@@ -62,6 +63,8 @@ final class lost_files {
                 $hash === null || !in_array($area, ['intro', session_manager::MODEL_FILEAREA], true)
                     || !is_string($path) || $path === '' || clean_param($path, PARAM_PATH) !== $path
                     || $path[0] !== '/' || str_ends_with($path, '/')
+                    || \core_text::strlen(dirname($path) . '/') > \file_storage::MAX_FILENAME_LENGTH
+                    || \core_text::strlen(basename($path)) > \file_storage::MAX_FILENAME_LENGTH
             ) {
                 continue;
             }
@@ -232,14 +235,19 @@ final class lost_files {
     /**
      * Put back what is on this site again: files with the same bytes among the plugin's own files.
      *
-     * A restore calls it for every activity, as its files may be the ones another activity lost.
+     * A restore calls it for every activity, as its files may be the ones another activity lost. So it goes through
+     * activities of other courses, and what cannot be put back in one of them must not stop the restore: it stays noted.
      */
     public static function heal(): void {
         global $DB;
         foreach ($DB->get_records_select('vrmakerspace', 'lostfiles IS NOT NULL') as $vrmakerspace) {
-            $context = self::context_of((int)$vrmakerspace->id);
-            if ($context) {
-                self::heal_activity($vrmakerspace, $context);
+            try {
+                $context = self::context_of((int)$vrmakerspace->id);
+                if ($context) {
+                    self::heal_activity($vrmakerspace, $context);
+                }
+            } catch (\Throwable $e) {
+                debugging("Files of VR Makerspace {$vrmakerspace->id} not put back: " . $e->getMessage(), DEBUG_DEVELOPER);
             }
         }
         $lost = $DB->get_records_sql(
@@ -249,10 +257,14 @@ final class lost_files {
               WHERE sn.losthash IS NOT NULL"
         );
         foreach ($lost as $snapshot) {
-            $source = self::source($snapshot->losthash, session_manager::FILEAREA);
-            $context = $source ? self::context_of((int)$snapshot->vrmakerspaceid) : null;
-            if ($context) {
-                self::heal_snapshot($snapshot, $context, $source);
+            try {
+                $source = self::source($snapshot->losthash, session_manager::FILEAREA);
+                $context = $source ? self::context_of((int)$snapshot->vrmakerspaceid) : null;
+                if ($context) {
+                    self::heal_snapshot($snapshot, $context, $source);
+                }
+            } catch (\Throwable $e) {
+                debugging("Version {$snapshot->id} of a piece not put back: " . $e->getMessage(), DEBUG_DEVELOPER);
             }
         }
     }
@@ -269,7 +281,8 @@ final class lost_files {
     }
 
     /**
-     * A file of this plugin with some content.
+     * A file of this plugin with some content, which is there to be read: the file table can name content that a site's
+     * file pool has lost.
      *
      * @param string $hash the SHA-1 of the content
      * @param string $area the file area it must be in
@@ -279,7 +292,8 @@ final class lost_files {
         global $DB;
         $conditions = ['contenthash' => $hash, 'component' => self::COMPONENT, 'filearea' => $area];
         $rows = $DB->get_records('files', $conditions, 'id ASC', '*', 0, 1);
-        return $rows ? get_file_storage()->get_file_instance(reset($rows)) : null;
+        $file = $rows ? get_file_storage()->get_file_instance(reset($rows)) : null;
+        return $file && get_file_storage()->get_file_system()->is_file_readable_remotely_by_storedfile($file) ? $file : null;
     }
 
     /**
@@ -334,6 +348,10 @@ final class lost_files {
         $changes = ['id' => $snapshot->id, 'losthash' => null];
         if (!session_manager::get_snapshot_file($snapshot, $context)) {
             $data = $source->get_content();
+            if (!is_string($data) || sha1($data) !== $snapshot->losthash) {
+                // Damaged on this site: the version stays noted, for a restore that brings it whole.
+                return;
+            }
             $data = session_manager::snapshot_with_authors($data, fn(string $author) => null) ?? $data;
             get_file_storage()->create_file_from_string([
                 'contextid' => $context->id,
@@ -342,7 +360,7 @@ final class lost_files {
                 'itemid' => $snapshot->id,
                 'filepath' => '/',
                 'filename' => session_manager::snapshot_filename($snapshot),
-                'userid' => (int)$snapshot->userid ?: null,
+                'userid' => null,
             ], $data);
             $changes['filesize'] = strlen($data);
         }

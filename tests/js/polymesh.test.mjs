@@ -664,7 +664,7 @@ test('a document survives serializing byte for byte, in order, stale selections 
     assert.ok(parseDoc(serializeDoc(new PolyDoc())).isEmpty());
 });
 
-test('the serialized form is the one in the contract', () => {
+test('the serialized form is the documented one', () => {
     const doc = new PolyDoc();
     doc.addVert(4, [0.1, -0.2, 0]);
     doc.addVert(5, [0, 0, 0]);

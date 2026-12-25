@@ -112,5 +112,12 @@ function xmldb_vrmakerspace_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026122500, 'vrmakerspace');
     }
 
+    if ($oldversion < 2026122501) {
+        // Who saved a version stands in its row alone, which a data deletion clears: take it off the files.
+        $DB->set_field('files', 'userid', null, ['component' => 'mod_vrmakerspace', 'filearea' => 'snapshots']);
+
+        upgrade_mod_savepoint(true, 2026122501, 'vrmakerspace');
+    }
+
     return true;
 }

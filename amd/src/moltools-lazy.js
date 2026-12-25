@@ -18,7 +18,7 @@
  * wire format (qadd, qbond, qdel, qfill) and hand them to the session. The desktop and touch input
  * (mod_vrmakerspace/molinput-lazy) and VR (mod_vrmakerspace/xrstudio-lazy) both work through this module.
  *
- * What it knows of the molecule is the summary the engine posts with every polymesh message (moleculeData, contract §5).
+ * What it knows of the molecule is the summary the engine posts with every polymesh message (moleculeData).
  * The document lives in the worker and decides: a check here only spares a person an op that would be refused anyway,
  * and says why at once (onRefused('valence'), onRefused('molfull')).
  *
@@ -32,7 +32,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-/** The elements of the tray, in tray order (js/engine/molecule.js ELEMENTS, contract §2). */
+/** The elements of the tray, in tray order (js/engine/molecule.js ELEMENTS). */
 export const ELEMENTS = Object.freeze(['H', 'C', 'N', 'O', 'F', 'Cl', 'Br', 'I', 'S', 'P']);
 
 /** Most atoms in one piece (js/engine/molecule.js MAX_ATOMS). */
@@ -43,7 +43,7 @@ export const MOL_SCALE = 0.04;
 
 /**
  * Per element: CPK colour, covalent and van der Waals radii (Å), normal valences, max valence, valence electrons.
- * A copy of js/engine/molecule.js ELEMENT_DATA (contract §2): the AMD modules cannot import the worker's modules.
+ * A copy of js/engine/molecule.js ELEMENT_DATA: the AMD modules cannot import the worker's modules.
  */
 export const ELEMENT_DATA = Object.freeze({
     H: Object.freeze({color: 0xffffff, cov: 0.31, vdw: 1.20, valences: Object.freeze([1]), max: 1, ve: 1}),
@@ -179,7 +179,7 @@ export const formulaLabel = (formula) => String(formula || '').replace(/\d+/g, (
  * How the molecule stands against the teacher's target.
  *
  * It matches when the piece holds exactly one molecule, its Hill formula is the target's and every atom has a normal
- * valence filled (contract §1).
+ * valence filled.
  *
  * @param {Object|null} data The engine's molecule data.
  * @param {string} target The target formula (config.moltarget).
@@ -590,8 +590,8 @@ export const createMolTools = (options) => {
         /**
          * Turn a hydrogen into another element, on the same bond, as one stroke (one undo): the hydrogen goes and the
          * new atom is bonded where it was; the layout then gives the bond its new length. The new atom is picked once
-         * the data shows it, so a second element changes it again, and Add hydrogens fills its free bonds (owner,
-         * 2026-12-22: ethane, pick an H, O, Add hydrogens, and it is ethanol).
+         * the data shows it, so a second element changes it again, and Add hydrogens fills its free bonds
+         * (ethane, pick an H, O, Add hydrogens, and it is ethanol).
          *
          * @param {number} id The hydrogen.
          * @param {string} sym The element it becomes.
@@ -622,8 +622,8 @@ export const createMolTools = (options) => {
         /**
          * A click on an element of the tray. With a hydrogen picked, the hydrogen becomes that element (replaceHydrogen);
          * with another atom picked, a new atom of that element is bonded to it (the pick stays, so more can follow).
-         * Otherwise the element is armed; pressing the armed element again keeps it armed (it used to disarm it, so the
-         * next click on an atom only picked it: owner, 2026-12-22). Escape, or a click on the empty view once there is a
+         * Otherwise the element is armed; pressing the armed element again keeps it armed (disarmed, the next
+         * click on an atom would only pick it). Escape, or a click on the empty view once there is a
          * molecule, disarms.
          *
          * @param {string} sym Element.

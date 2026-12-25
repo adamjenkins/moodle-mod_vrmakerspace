@@ -115,7 +115,7 @@ export const READ_MARGIN = 2;
 /** Author id pattern. */
 const AUTHOR_RE = /^[A-Za-z0-9_-]{1,40}$/;
 
-/** Default grid shape for footprint() when no grid is given (§2 of the build contract). */
+/** Default grid shape for footprint() when no grid is given. */
 const DEFAULT_GRID = Object.freeze({nx: 128, ny: 128, nz: 128, voxel: 0.004, band: 0.012,
     cx: 63.5, cy: 63.5, cz: 63.5});
 
@@ -383,7 +383,7 @@ function unionBox(a, b) {
  *
  * @param {object} op A clean op.
  * @param {{nx: number, ny: number, nz: number, voxel: number, band: number, cx: number, cy: number,
- *     cz: number}} [grid] The grid (default: the 128³, 4 mm grid of the build contract).
+ *     cz: number}} [grid] The grid (default: 128³ voxels of 4 mm).
  * @returns {{min: number[], max: number[]}|null} Inclusive voxel box, or null when the op writes
  *     nothing (not a stroke op, or entirely outside the interior).
  */

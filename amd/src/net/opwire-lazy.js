@@ -64,6 +64,19 @@ const isNumber = (value) => typeof value === 'number' && isFinite(value);
  */
 export const isVec3 = (value) => Array.isArray(value) && value.length === 3 && value.every(isNumber);
 
+/** Smallest and largest radius of a lock, in metres (js/engine/ops.js MIN_RADIUS and MAX_LOCK_RADIUS). */
+export const MIN_LOCK = 0.004;
+export const MAX_LOCK = 0.2;
+
+/**
+ * Whether a place and a radius make a lock the engine accepts.
+ *
+ * @param {*} p Centre.
+ * @param {*} r Radius.
+ * @returns {boolean}
+ */
+export const isLock = (p, r) => isVec3(p) && isNumber(r) && r >= MIN_LOCK && r <= MAX_LOCK;
+
 /**
  * Whether a value is an integer 1..MAX_INDEX.
  *

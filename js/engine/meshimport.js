@@ -331,12 +331,18 @@ export function parseGLB(b) {
     }
     const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
     const stack = roots.map((i) => [i, identity, 0]);
+    // The nodes of a glTF file are strict trees. In a file where they are not, the ways to a node can be too many to go.
+    const seen = new Set();
     while (stack.length) {
         const [i, parent, depth] = stack.pop();
         const node = nodes[i];
         if (!node || depth > 64) {
             continue;
         }
+        if (seen.has(i)) {
+            throw new Error('modelbad:glbnodes');
+        }
+        seen.add(i);
         const m = mul4(parent, nodeMatrix(node));
         if (node.mesh !== undefined && json.meshes && json.meshes[node.mesh]) {
             addMesh(json.meshes[node.mesh], m);
@@ -506,6 +512,75 @@ function edgeFunction(au, av, bu, bv, pu, pv) {
 }
 
 /**
+ * The rays along one axis that can meet a triangle.
+ *
+ * @param {import('./grid.js').Grid} grid The grid.
+ * @param {Float64Array} tris Triangles.
+ * @param {number} o Offset of the triangle's first number.
+ * @param {number} axis The ray axis: 0 x, 1 y, 2 z.
+ * @returns {number[]} First and last voxel along the axis after it, then along the one after that; last < first for none.
+ */
+function rayBox(grid, tris, o, axis) {
+    const dims = [grid.nx, grid.ny, grid.nz];
+    const centre = [grid.cx, grid.cy, grid.cz];
+    const out = [];
+    for (let n = 1; n < 3; n++) {
+        const a = (axis + n) % 3;
+        const lo = Math.min(tris[o + a], tris[o + 3 + a], tris[o + 6 + a]);
+        const hi = Math.max(tris[o + a], tris[o + 3 + a], tris[o + 6 + a]);
+        out.push(Math.max(0, Math.ceil(lo / grid.voxel + centre[a]) - 1));
+        out.push(Math.min(dims[a] - 1, Math.floor(hi / grid.voxel + centre[a]) + 1));
+    }
+    return out;
+}
+
+/**
+ * The voxels within the band of a triangle's bounding box.
+ *
+ * @param {import('./grid.js').Grid} grid The grid.
+ * @param {Float64Array} tris Triangles.
+ * @param {number} o Offset of the triangle's first number.
+ * @returns {number[]} First and last voxel along x, y and z; last < first for none.
+ */
+function bandBox(grid, tris, o) {
+    const dims = [grid.nx, grid.ny, grid.nz];
+    const centre = [grid.cx, grid.cy, grid.cz];
+    const out = [];
+    for (let a = 0; a < 3; a++) {
+        const lo = Math.min(tris[o + a], tris[o + 3 + a], tris[o + 6 + a]);
+        const hi = Math.max(tris[o + a], tris[o + 3 + a], tris[o + 6 + a]);
+        out.push(Math.max(0, Math.ceil((lo - grid.band) / grid.voxel + centre[a])));
+        out.push(Math.min(dims[a] - 1, Math.floor((hi + grid.band) / grid.voxel + centre[a])));
+    }
+    return out;
+}
+
+/** What one ray costs in fillWork(), against one voxel. */
+const RAY_WORK = 4;
+
+/**
+ * How much work fillMesh() has with some triangles: the voxels and rays it looks at, a ray counted as RAY_WORK voxels.
+ * It follows from the grid's shape and the triangles alone, so it is the same number for everyone.
+ *
+ * @param {import('./grid.js').Grid} grid The grid.
+ * @param {Float64Array} tris Triangles, sculpture-local metres.
+ * @returns {number} The work.
+ */
+export function fillWork(grid, tris) {
+    const length = (lo, hi) => Math.max(0, hi - lo + 1);
+    let work = 0;
+    for (let o = 0; o < tris.length; o += 9) {
+        const [i0, i1, j0, j1, k0, k1] = bandBox(grid, tris, o);
+        work += length(i0, i1) * length(j0, j1) * length(k0, k1);
+        for (let axis = 0; axis < 3; axis++) {
+            const [lo, hi, lov, hiv] = rayBox(grid, tris, o, axis);
+            work += RAY_WORK * length(lo, hi) * length(lov, hiv);
+        }
+    }
+    return work;
+}
+
+/**
  * Adds a vote for every voxel the rays along one axis find inside the mesh.
  *
  * @param {import('./grid.js').Grid} grid The grid.
@@ -531,10 +606,7 @@ function voteAxis(grid, tris, axis, votes) {
         const v1 = tris[o + 3 + va];
         const u2 = tris[o + 6 + ua];
         const v2 = tris[o + 6 + va];
-        const lo = Math.max(0, Math.ceil(Math.min(u0, u1, u2) / voxel + centre[ua]) - 1);
-        const hi = Math.min(nu - 1, Math.floor(Math.max(u0, u1, u2) / voxel + centre[ua]) + 1);
-        const lov = Math.max(0, Math.ceil(Math.min(v0, v1, v2) / voxel + centre[va]) - 1);
-        const hiv = Math.min(nv - 1, Math.floor(Math.max(v0, v1, v2) / voxel + centre[va]) + 1);
+        const [lo, hi, lov, hiv] = rayBox(grid, tris, o, axis);
         for (let jv = lov; jv <= hiv; jv++) {
             const pv = (jv - centre[va]) * voxel;
             for (let ju = lo; ju <= hi; ju++) {
@@ -598,19 +670,7 @@ export function fillMesh(grid, tris) {
     const d2 = new Float64Array(nx * ny * nz);
     d2.fill(band * band);
     for (let o = 0; o < tris.length; o += 9) {
-        const lo = [Infinity, Infinity, Infinity];
-        const hi = [-Infinity, -Infinity, -Infinity];
-        for (let n = 0; n < 9; n++) {
-            const a = n % 3;
-            lo[a] = tris[o + n] < lo[a] ? tris[o + n] : lo[a];
-            hi[a] = tris[o + n] > hi[a] ? tris[o + n] : hi[a];
-        }
-        const i0 = Math.max(0, Math.ceil((lo[0] - band) / voxel + grid.cx));
-        const i1 = Math.min(nx - 1, Math.floor((hi[0] + band) / voxel + grid.cx));
-        const j0 = Math.max(0, Math.ceil((lo[1] - band) / voxel + grid.cy));
-        const j1 = Math.min(ny - 1, Math.floor((hi[1] + band) / voxel + grid.cy));
-        const k0 = Math.max(0, Math.ceil((lo[2] - band) / voxel + grid.cz));
-        const k1 = Math.min(nz - 1, Math.floor((hi[2] + band) / voxel + grid.cz));
+        const [i0, i1, j0, j1, k0, k1] = bandBox(grid, tris, o);
         for (let k = k0; k <= k1; k++) {
             const z = (k - grid.cz) * voxel;
             for (let j = j0; j <= j1; j++) {

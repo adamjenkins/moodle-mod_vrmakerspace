@@ -151,7 +151,7 @@ test('footprints contain the brush, stay inside the interior and skip non-stroke
                 op.k + ' covers the brush');
         }
     });
-    // Default grid of the build contract: 128³, 4 mm.
+    // Default grid: 128³, 4 mm.
     const box = footprint(cleanOp({k: 'add', a: 'u', s: 1, i: 1, p: [0, 0, 0], r: 0.04, st: 1}));
     assert.ok(box.min[0] >= 2 && box.max[0] <= 125);
     assert.ok(box.min[0] <= 63.5 - 10 && box.max[0] >= 63.5 + 10);

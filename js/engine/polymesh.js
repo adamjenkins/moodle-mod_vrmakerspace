@@ -68,6 +68,13 @@ export const MAX_DOC_BYTES = 64 * 1024 * 1024;
 /** Most authors a serialized document can hold selections for. */
 export const MAX_DOC_AUTHORS = 4096;
 
+/**
+ * Most selected ids of all people together in a mesh section (classes/local/mesh_section.php MAX_SELECTED). Every edge of
+ * the largest mesh of quads is 80,000 ids, so 50 people can each have selected all of it; with ids of full length,
+ * MAX_DOC_BYTES holds no more either.
+ */
+export const MAX_DOC_SELECTED = 4000000;
+
 /** Ended mesh strokes kept per author. */
 export const MAX_MESH_RECORDS = 50;
 
@@ -1122,11 +1129,16 @@ export function mergeMeshes(a, b) {
 function selectionRows(doc, room) {
     const rows = [];
     let left = room;
+    let ids = MAX_DOC_SELECTED;
     for (const [author, stored] of doc.sel) {
         const items = stored.md === 'e' && stored.items.length % 2 ? stored.items.slice(0, -1) : stored.items;
+        if (items.length > ids) {
+            continue;
+        }
         const row = JSON.stringify([author, stored.md, items]);
         if (rows.length < MAX_DOC_AUTHORS && row.length < left) {
             rows.push(row);
+            ids -= items.length;
             left -= row.length + 1;
         }
     }
@@ -1140,7 +1152,7 @@ function selectionRows(doc, room) {
  * molecule keeps the bytes it always had.
  *
  * What is written can be read again, here and by Moodle (classes/local/mesh_section.php, which reads exactly this form):
- * selections that would take the document over MAX_DOC_BYTES, or over MAX_DOC_AUTHORS people, are left out. The points,
+ * selections that would take the document over MAX_DOC_BYTES, MAX_DOC_SELECTED or MAX_DOC_AUTHORS are left out. The points,
  * faces and atoms never are; at their most they take a third of that.
  *
  * @param {PolyDoc} doc The document.
@@ -1198,8 +1210,9 @@ function isId(v) {
 /**
  * Reads a mesh section, strictly: limits, safe integers, finite coordinates in range and rounded, face
  * lists of distinct existing vertices, no repeated ids. Selection items are only checked for form, for
- * they may name things since deleted. A molecule (q) has 1..MAX_ATOMS atoms of ELEMENTS with unique ids, and
- * bonds lo < hi between existing atoms, of order 1..3, not repeated, with no atom over its max valence.
+ * they may name things since deleted; one that would take them all over MAX_DOC_SELECTED ids is left out. A
+ * molecule (q) has 1..MAX_ATOMS atoms of ELEMENTS with unique ids, and bonds lo < hi between existing atoms, of
+ * order 1..3, not repeated, with no atom over its max valence.
  *
  * @param {Uint8Array|ArrayBuffer} bytes The output of serializeDoc.
  * @returns {PolyDoc} The document; serializing it gives the same bytes.
@@ -1259,6 +1272,7 @@ export function parseDoc(bytes) {
         }
         doc.addFace(row[0], list);
     }
+    let ids = MAX_DOC_SELECTED;
     for (const row of root.s) {
         if (!Array.isArray(row) || row.length !== 3 || typeof row[0] !== 'string' || !AUTHOR_PATTERN.test(row[0])
                 || doc.sel.has(row[0]) || !Array.isArray(row[2])) {
@@ -1267,6 +1281,10 @@ export function parseDoc(bytes) {
         if ((row[1] !== 'v' && row[1] !== 'e' && row[1] !== 'f') || (row[1] === 'e' && row[2].length % 2)) {
             throw invalid('badselectionmode');
         }
+        if (row[2].length > ids) {
+            continue;
+        }
+        ids -= row[2].length;
         for (const id of row[2]) {
             if (!isId(id)) {
                 throw invalid('badselectionitem');

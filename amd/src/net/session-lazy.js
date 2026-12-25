@@ -70,9 +70,9 @@ import {FAILURE_STRING_KEYS, failure, failureText, shownFailure} from 'mod_vrmak
 import {Emitter} from 'mod_vrmakerspace/net/emitter-lazy';
 import {createPairTransport} from 'mod_vrmakerspace/net/pairtransport-lazy';
 import {createCompanionTransport} from 'mod_vrmakerspace/net/companiontransport-lazy';
-import {MAX_INDEX, MAX_OP_TEXT, fitsWire, isVec3, parseOp, rebuildOp} from 'mod_vrmakerspace/net/opwire-lazy';
+import {MAX_INDEX, MAX_OP_TEXT, fitsWire, isLock, isVec3, parseOp, rebuildOp} from 'mod_vrmakerspace/net/opwire-lazy';
 
-/** Grid size and voxel size of every sculpture (contract §2). */
+/** Grid size and voxel size of every sculpture. */
 const DIMS = 128;
 const VOXEL = 0.004;
 
@@ -555,6 +555,22 @@ class Session extends Emitter {
     }
 
     /**
+     * Note a person's lock. One the engine refuses is no lock, and is not noted.
+     *
+     * @param {string} author Author id.
+     * @param {*} p Centre (sculpture-local).
+     * @param {*} r Radius.
+     * @returns {boolean} Whether it was noted.
+     */
+    keepLock(author, p, r) {
+        if (!isLock(p, r)) {
+            return false;
+        }
+        this.locks.set(author, {p: p.slice(), r: r});
+        return true;
+    }
+
+    /**
      * The name of another person whose lock overlaps a sphere.
      *
      * @param {number[]} p Centre (sculpture-local).
@@ -631,7 +647,7 @@ class Session extends Emitter {
      * Submit an op of this person: stamped with our author id and the next op index, applied
      * locally, then sequenced (solo, host) or sent to the sequencer.
      *
-     * @param {Object} source The op (contract §3; 'a' and 'i' are set here).
+     * @param {Object} source The op ('a' and 'i' are set here).
      * @returns {boolean} Whether it was taken.
      */
     submit(source) {
@@ -1068,7 +1084,7 @@ class Session extends Emitter {
             this.lastindex.set(op.a, op.i);
         }
         if (op.k === 'lock') {
-            this.locks.set(op.a, {p: op.p, r: op.r});
+            this.keepLock(op.a, op.p, op.r);
         } else if (op.k === 'unlock') {
             this.locks.delete(op.a);
         } else if (op.k === 'save' && this.servesSaveFor(op.a)) {
@@ -2182,9 +2198,8 @@ class Session extends Emitter {
             this.afterConfirmed(op, message.n);
         } else if (message.t === 'lk' && Array.isArray(message.l)) {
             message.l.slice(0, 16).forEach((entry) => {
-                if (Array.isArray(entry) && entry.length === 3 && (entry[0] === hostauthor) && isVec3(entry[1])
-                        && typeof entry[2] === 'number' && isFinite(entry[2])) {
-                    this.locks.set(entry[0], {p: entry[1].slice(), r: entry[2]});
+                if (Array.isArray(entry) && entry.length === 3 && entry[0] === hostauthor
+                        && this.keepLock(entry[0], entry[1], entry[2])) {
                     this.activity.set(entry[0], Date.now());
                 }
             });
@@ -2223,7 +2238,7 @@ class Session extends Emitter {
 }
 
 /**
- * Create a session (contract §10).
+ * Create a session.
  *
  * @param {Object} config {mode, cmid, sessionid, engine, user, model, snapshoturl, readonly, autosavems,
  *     contributionms, trackcontributions, strings}.

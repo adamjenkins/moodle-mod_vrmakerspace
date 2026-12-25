@@ -214,7 +214,7 @@ const MOL_BOND_REACH = 0.015;
 /** Metres per ångström of the molecule (js/engine/molecule.js MOL_SCALE). */
 const MOL_SCALE = 0.04;
 
-/** Ball radius per van der Waals radius in ball and stick (MolView's drawing, contract §5). */
+/** Ball radius per van der Waals radius in ball and stick (MolView's drawing). */
 const MOL_BALL = 0.25;
 
 /** How much the mark on a candidate atom stands out of the ball, and the radius of the mark on a bond (m). */

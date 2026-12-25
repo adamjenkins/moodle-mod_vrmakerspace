@@ -14,7 +14,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Finds the demonstration a student's question is about, without any AI (TUTORIAL-VOICE-CONTRACT.md §6).
+ * Finds the demonstration a student's question is about, without any AI.
  *
  * Each demonstration has a list of words and phrases: the names of the tools and actions the student sees in the
  * studio (lang strings tool_*, action_*, mshape_*...) and the synonyms of the lang string tutor_demo_<name>_words,

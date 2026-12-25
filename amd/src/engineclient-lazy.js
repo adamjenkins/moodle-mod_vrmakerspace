@@ -34,7 +34,7 @@ import {failure} from 'mod_vrmakerspace/failures-lazy';
 import {createPolyView} from 'mod_vrmakerspace/polyview-lazy';
 import {createMolView} from 'mod_vrmakerspace/molview-lazy';
 
-/** Cells per chunk edge (contract §2). */
+/** Cells per chunk edge. */
 const CHUNK = 16;
 
 /** Extra room given to a buffer that has to grow, as a factor of the size needed. */
@@ -86,7 +86,7 @@ export const createEngineClient = (workerurl, THREE, parent, material) => {
     let polydata = null;
     /** The view of the molecule. */
     const molview = createMolView(THREE, parent);
-    /** @type {Object|null} the latest molecule data the worker posted (moleculeData, contract §5) */
+    /** @type {Object|null} the latest molecule data the worker posted (moleculeData) */
     let molecule = null;
     /** @type {Map<string, Set<Function>>} */
     const listeners = new Map();

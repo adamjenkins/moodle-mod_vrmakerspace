@@ -812,3 +812,59 @@ test('mbake: an open sheet is refused and stays; a closed shape bakes', async() 
     assert.equal(baked.refused, undefined);
     assert.equal(e.polyConfirmed.faces.size, 0);
 });
+
+/**
+ * Puts a face of 64 corners, turned against the axes, into a document.
+ *
+ * @param {PolyDoc} doc The document.
+ * @param {number} first Its first id.
+ * @param {number} at How far from the middle.
+ * @returns {void}
+ */
+function addDisc(doc, first, at) {
+    const ids = [];
+    for (let n = 0; n < 64; n++) {
+        const angle = n * Math.PI / 32;
+        const y = 0.22 * Math.sin(angle);
+        doc.addVert(first + n, [0.22 * Math.cos(angle), (y + at) * Math.SQRT1_2, (y - at) * Math.SQRT1_2]);
+        ids.push(first + n);
+    }
+    doc.addFace(first + 64, ids);
+}
+
+test('mbake: a mesh that would keep everyone waiting for minutes is refused before the work, a large piece is not', async() => {
+    const bake = async(fill) => {
+        const e = await Engine.create({model: 'empty'});
+        fill(e.MC);
+        const faces = e.MC.faces.size;
+        let calls = 0;
+        e.bakeSolid = () => {
+            calls++;
+            return null;
+        };
+        const {refused} = e.confirmed({k: 'mbake', a: 'ua', s: 1, i: 1}, 1);
+        assert.equal(e.MC.faces.size, faces);
+        return [refused, calls];
+    };
+    assert.deepEqual(await bake((doc) => {
+        for (let n = 0; n < 300; n++) {
+            addDisc(doc, 1 + n * 65, (n - 150) * 0.0002);
+        }
+    }), ['limit', 0]);
+    // As large as a piece gets: a ball across the whole grid, with 19,800 of the 20,000 faces there may be.
+    assert.deepEqual(await bake((doc) => {
+        const id = (i, j) => 1 + i * 200 + j % 200;
+        for (let i = 0; i < 100; i++) {
+            const t = 0.02 + (Math.PI - 0.04) * i / 99;
+            for (let j = 0; j < 200; j++) {
+                const f = Math.PI * j / 100;
+                doc.addVert(id(i, j), [0.24 * Math.sin(t) * Math.cos(f), 0.24 * Math.cos(t), 0.24 * Math.sin(t) * Math.sin(f)]);
+            }
+        }
+        for (let i = 0; i < 99; i++) {
+            for (let j = 0; j < 200; j++) {
+                doc.addFace(30000 + id(i, j), [id(i, j), id(i, j + 1), id(i + 1, j + 1), id(i + 1, j)]);
+            }
+        }
+    }), ['nosolid', 1], 'the work was begun (it is not done in this test)');
+});

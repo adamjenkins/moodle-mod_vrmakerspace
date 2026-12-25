@@ -19,7 +19,7 @@
  *  0  4 bytes  ASCII "VRSC"
  *  4  u16      format version: 2 (1 = the older clay-only form)
  *  6  u16      flags: bit 0 = the sections are deflate-raw compressed; other bits 0
- *  8  u16 ×3   nx, ny, nz (each 8..256)
+ *  8  u16 ×3   nx, ny, nz (each 8..128)
  * 14  u16      reserved 0
  * 16  f32      voxel size in metres (0.0005..0.05)
  * 20  f32      band in metres (> 0)
@@ -69,9 +69,12 @@ export const GRID_LENGTH_BYTES = 4;
 /** Flag: the sections are deflate-raw compressed. */
 export const FLAG_DEFLATE = 1;
 
-/** Dimension range per axis. */
+/**
+ * Dimension range per axis. The studio has only ever made 128: a larger grid can hold a surface that takes gigabytes to
+ * draw (classes/local/session_manager.php refuses it as well).
+ */
 export const MIN_DIM = 8;
-export const MAX_DIM = 256;
+export const MAX_DIM = 128;
 
 /** Voxel size range in metres. */
 export const MIN_VOXEL = 0.0005;

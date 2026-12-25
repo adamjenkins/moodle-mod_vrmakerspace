@@ -181,7 +181,7 @@ test('bad files are refused', async() => {
         'version 2 read as version 1': tamper(goodPlain, (dv) => dv.setUint16(4, 1, true)),
         'unknown flags': tamper(good, (dv) => dv.setUint16(6, 3, true)),
         'dimension too small': tamper(good, (dv) => dv.setUint16(8, 7, true)),
-        'dimension too large': tamper(good, (dv) => dv.setUint16(12, 257, true)),
+        'dimension too large': tamper(good, (dv) => dv.setUint16(12, 129, true)),
         'voxel too small': tamper(good, (dv) => dv.setFloat32(16, 0.0001, true)),
         'voxel too large': tamper(good, (dv) => dv.setFloat32(16, 0.1, true)),
         'band not positive': tamper(good, (dv) => dv.setFloat32(20, 0, true)),
@@ -307,4 +307,17 @@ test('a section that decompresses to more than it can hold is refused', async() 
     dv.setUint32(44, file.length - 48, true);
     dv.setUint32(48, longer.length, true);
     await assert.rejects(readSnapshot(file), /snapshotinvalid/, 'grid section');
+});
+
+test('a grid larger than the studio\'s own is refused, before anything is unpacked', async() => {
+    // Clay and air by turns: 256 to a side would be 98 million triangles.
+    const data = (dim) => {
+        const grid = new Grid(dim, dim, dim, 0.004, 0.012);
+        for (let n = 0; n < grid.data.length; n++) {
+            grid.data[n] = n % 2 ? 127 : -127;
+        }
+        return writeSnapshot(grid, 1, '');
+    };
+    assert.equal((await readSnapshot(await data(128))).grid.nx, 128);
+    await assert.rejects(readSnapshot(await data(256)), /snapshotinvalid:baddimensions/);
 });

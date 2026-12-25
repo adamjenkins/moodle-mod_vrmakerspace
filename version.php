@@ -25,11 +25,11 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'mod_vrmakerspace';
-$plugin->version = 2026122500;
+$plugin->version = 2026122501;
 $plugin->release = '0.2.4';
 $plugin->maturity = MATURITY_BETA;
-// Moodle 5.3.0 (the v5.3.0 tag's public/version.php: 2026100500.00); Moodle 5.2 is no longer supported (owner,
-// 2026-12-05).
+// Moodle 5.3.0 (the v5.3.0 tag's public/version.php: 2026100500.00); Moodle 5.2 is no longer
+// supported.
 $plugin->requires = 2026100500;
 $plugin->supported = [503, 503];
 // The 3D studio loads three.js, the WebXR helpers and the presence codec from VR room's built-in run

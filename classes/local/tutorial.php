@@ -51,7 +51,7 @@ final class tutorial {
     /** @var string A step only for devices with VR (the client skips it without VR; the server counts it). */
     public const APPLIES_VR = 'VR';
 
-    /** @var array<string, string> The steps in tour order: key => applies to (TUTORIAL-CONTRACT.md §3). */
+    /** @var array<string, string> The steps in tour order: key => applies to. */
     public const STEPS = [
         'welcome' => self::APPLIES_ALL,
         'orbit' => self::APPLIES_ALL,
@@ -97,7 +97,7 @@ final class tutorial {
 
     /**
      * @var array<string, string> The steps whose action the tutor can demonstrate: step key => demo name
-     * (TUTORIAL-CONTRACT.md §3, Demo column; the names of amd/src/tutordemos.js).
+     * (the names of amd/src/tutordemos.js).
      */
     public const DEMOS = [
         'add' => 'add',
@@ -465,7 +465,7 @@ final class tutorial {
     }
 
     /**
-     * The studio's tutorial configuration (TUTORIAL-CONTRACT.md §2), or null outside tutorial mode.
+     * The studio's tutorial configuration, or null outside tutorial mode.
      *
      * @param \stdClass $vrmakerspace the vrmakerspace row
      * @param \context_module $context its context
@@ -659,7 +659,7 @@ final class tutorial {
     }
 
     /**
-     * The studio's voice configuration (TUTORIAL-VOICE-CONTRACT.md §7): the order in which the browser tries
+     * The studio's voice configuration: the order in which the browser tries
      * to listen and to speak (registry::client_order(), empty when the activity's switch is off or the
      * site has no way), the language, the voice, whether the browser's cloud recognition is allowed, and
      * whether the user agreed to it.
@@ -698,7 +698,7 @@ final class tutorial {
     }
 
     /**
-     * The AI's reply as the answer and the demo to give (TUTORIAL-VOICE-CONTRACT.md §6), read leniently
+     * The AI's reply as the answer and the demo to give, read leniently
      * as mod_talkwithai's response_parser (same author) reads its persona's: the JSON object, a JSON
      * object inside other text, a broken object's "answer", or else the whole reply as the answer. The
      * demo is kept only when it is one of $demos.
@@ -841,8 +841,8 @@ final class tutorial {
     }
 
     /**
-     * The prompt sent to the AI for a student's question (TUTORIAL-CONTRACT.md §2): the fixed instruction,
-     * the answer format (JSON with the answer and a demo, TUTORIAL-VOICE-CONTRACT.md §6), every applicable
+     * The prompt sent to the AI for a student's question: the fixed instruction,
+     * the answer format (JSON with the answer and a demo), every applicable
      * step, the keyboard and VR help, the demos the tutor can give, the current step, then the question.
      *
      * Strings are in the current user's language.

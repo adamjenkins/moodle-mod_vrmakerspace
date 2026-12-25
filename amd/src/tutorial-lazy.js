@@ -14,13 +14,13 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * The guided tour of the studio in tutorial mode (TUTORIAL-CONTRACT.md §3 and §4): a bubble like a user tour's
+ * The guided tour of the studio in tutorial mode: a bubble like a user tour's
  * (templates/tutorial_bubble.mustache) that goes through the steps of mod_vrmakerspace/tutorialsteps-lazy, marks the
  * control a step is about with a ring, has the tutor point at the piece or show the step (Show me), waits for the
  * student to do what an action step asks, and saves the progress (steps done and skipped, the last step) through
  * mod_vrmakerspace_save_tutorial_progress.
  *
- * The student can ask the tutor how to do something (TUTORIAL-VOICE-CONTRACT.md §6 and §7), typed or spoken: with
+ * The student can ask the tutor how to do something, typed or spoken: with
  * the tutor (AI) on, through mod_vrmakerspace_ask_tutor (after accepting the site's AI policy), whose answer can
  * name a demonstration; with it off, mod_vrmakerspace/tutormatch-lazy finds the demonstration in the browser from the
  * names of the tools and their synonyms, and the tutor answers with that step's text ("I can show you these" when

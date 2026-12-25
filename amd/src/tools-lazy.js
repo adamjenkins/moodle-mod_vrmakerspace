@@ -103,7 +103,7 @@ const GRAB_STEP = 0.95;
 /** Undo history kept per user (the engine keeps the same number). */
 const MAX_UNDO = 50;
 
-/** Largest counter value (contract: 1..2147483647). */
+/** Largest counter value (1..2147483647). */
 const MAX_COUNTER = 2147483647;
 
 /** Counter values reserved in browser storage at a time. */

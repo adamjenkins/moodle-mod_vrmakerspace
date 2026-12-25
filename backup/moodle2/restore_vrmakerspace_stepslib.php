@@ -257,9 +257,17 @@ class restore_vrmakerspace_activity_structure_step extends restore_activity_stru
      * @return void
      */
     protected function after_execute() {
+        global $DB;
         $this->add_related_files('mod_vrmakerspace', 'intro', null);
         $this->add_related_files('mod_vrmakerspace', 'startmodel', null);
         $this->add_related_files('mod_vrmakerspace', 'snapshots', 'vrmakerspace_snapshot');
+        // Who saved a version stands in its row alone. Moodle gives a restored file a user: the one in an older backup, or
+        // whoever restores.
+        $DB->set_field('files', 'userid', null, [
+            'contextid' => $this->task->get_contextid(),
+            'component' => 'mod_vrmakerspace',
+            'filearea' => session_manager::FILEAREA,
+        ]);
         $this->note_lost_files();
         // Before the selections get this course's people: that changes the files, and a file is found by its content.
         lost_files::heal();

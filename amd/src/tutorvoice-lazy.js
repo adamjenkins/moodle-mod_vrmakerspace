@@ -14,7 +14,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * The tutor's ears and voice (TUTORIAL-VOICE-CONTRACT.md §4): push to talk, and speaking a tour step or an answer.
+ * The tutor's ears and voice: push to talk, and speaking a tour step or an answer.
  *
  * The site sets an order of ways to listen and to speak (config.tutorial.voice.listen / speak, each a list of
  * 'server' and 'browser' as \mod_vrmakerspace\speech\registry::client_order() makes it). The first way this

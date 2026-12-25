@@ -40,6 +40,12 @@ final class mesh_section {
     /** @var int The most people with a selection (polymesh.js MAX_DOC_AUTHORS). */
     public const MAX_AUTHORS = 4096;
 
+    /**
+     * @var int The most selected ids of all people together in a version that is saved (polymesh.js MAX_DOC_SELECTED): every
+     * edge of the largest mesh of quads, selected by 50 people.
+     */
+    public const MAX_SELECTED = 4000000;
+
     /** @var int The most bytes of a molecule: 120 atoms and their bonds take far less. */
     private const MAX_MOLECULE_BYTES = 100000;
 
@@ -85,6 +91,9 @@ final class mesh_section {
     /** @var string[] The authors of the selections found. */
     private array $authors = [];
 
+    /** @var int How many ids the selections found have together. */
+    private int $selected = 0;
+
     /** @var bool Whether the map changed an author. */
     private bool $changed = false;
 
@@ -122,11 +131,12 @@ final class mesh_section {
      * The authors of the selections in a snapshot.
      *
      * @param string $data the snapshot
-     * @return string[]|null null when there is no mesh part or it cannot be read
+     * @param int|null $most the most ids the selections may have together, null for no limit
+     * @return string[]|null null when there is no mesh part, it cannot be read or its selections have more ids
      */
-    public static function authors(string $data): ?array {
+    public static function authors(string $data, ?int $most = null): ?array {
         $result = self::parse($data);
-        return $result ? $result->authors : null;
+        return $result && ($most === null || $result->selected <= $most) ? $result->authors : null;
     }
 
     /**
@@ -422,6 +432,7 @@ final class mesh_section {
             }
             $collect = in_array($author, $wanted, true);
             [$ids, $number] = $this->ids($to !== null, $collect ? $room : 0);
+            $this->selected += $number;
             $this->take('\]\]', $to !== null);
             if ($collect) {
                 $room -= strlen($ids);

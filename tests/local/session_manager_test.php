@@ -898,4 +898,51 @@ final class session_manager_test extends \advanced_testcase {
         $this->assertSame([], session_manager::get_user_groups($othercm, (int)$user->id));
         $this->assertNull(session_manager::get_or_create_for_user($other, $othercm, (int)$user->id));
     }
+
+    /**
+     * A grid larger than the studio's own is refused: it can hold a surface that takes gigabytes to draw. The studio's own
+     * size is saved.
+     */
+    public function test_save_snapshot_refuses_a_larger_grid(): void {
+        $this->resetAfterTest();
+        [$course, $vrmakerspace, , $context] = $this->make_activity();
+        $user = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        $session = session_manager::get_or_create($vrmakerspace, 0, (int)$user->id);
+        $checkerboard = function (int $dim): string {
+            $grid = gzdeflate(str_repeat("\x7f\x81", intdiv($dim ** 3, 2)));
+            $payload = pack('V', strlen($grid)) . $grid . gzdeflate('{"v":[],"f":[],"s":[]}');
+            return session_manager::SNAPSHOT_MAGIC . pack('vvvvvv', 2, 1, $dim, $dim, $dim, 0) . pack('gg', 0.004, 0.012)
+                . pack('V', 1) . str_repeat("\0", 16) . pack('V', strlen($payload)) . $payload;
+        };
+        session_manager::save_snapshot($session, $context, (int)$user->id, $checkerboard(128));
+        $this->expectException(\moodle_exception::class);
+        $this->expectExceptionMessage(get_string('snapshotinvalid', 'mod_vrmakerspace'));
+        session_manager::save_snapshot($session, $context, (int)$user->id, $checkerboard(256));
+    }
+
+    /**
+     * Selections with more ids than any group could select are refused, whether one person's or all of them together; one
+     * already stored can still be read.
+     */
+    public function test_save_snapshot_refuses_endless_selections(): void {
+        $this->resetAfterTest();
+        [$course, $vrmakerspace, , $context] = $this->make_activity();
+        $user = $this->getDataGenerator()->create_and_enrol($course, 'student');
+        $session = session_manager::get_or_create($vrmakerspace, 0, (int)$user->id);
+        $file = fn(int $first, int $second) => $this->generator()->snapshot_data_with_mesh(
+            '{"v":[],"f":[],"s":[["u1","v",[' . rtrim(str_repeat('1,', $first), ',') . ']],["u2","v",['
+                . rtrim(str_repeat('1,', $second), ',') . ']]]}',
+            'deflate-raw'
+        );
+        foreach ([[4000001, 0], [2000001, 2000000]] as [$first, $second]) {
+            try {
+                session_manager::save_snapshot($session, $context, (int)$user->id, $file($first, $second));
+                $this->fail("$first and $second ids were accepted");
+            } catch (\moodle_exception $e) {
+                $this->assertSame('snapshotinvalid', $e->errorcode);
+            }
+        }
+        $this->assertNotNull(session_manager::snapshot_without_author($file(4000001, 1), 'u2'));
+        session_manager::save_snapshot($session, $context, (int)$user->id, $file(2000000, 2000000));
+    }
 }

@@ -14,7 +14,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Mouse, touch and keyboard molecule building on a desktop or a phone (contract §1).
+ * Mouse, touch and keyboard molecule building on a desktop or a phone.
  *
  * - Drag an element from the tray onto an atom: it is bonded there at the order chosen on the panel. Let go over empty
  *   space and it starts a free atom there.
@@ -243,8 +243,8 @@ export const attach = (options) => {
         } else if (hit) {
             mol.clickAtom(hit.id);
         } else if (mol.armed && mol.count() > 0) {
-            // With a molecule there, a click on the empty view stops adding: a stray click used to start a loose piece
-            // (owner, 2026-12-22). A loose piece is still a drag from the tray to an empty spot.
+            // With a molecule there, a click on the empty view stops adding: a stray click would start a loose piece.
+            // A loose piece is still a drag from the tray to an empty spot.
             mol.setArmed(false);
         } else if (mol.armed) {
             const at = pointInSpace(x, y);

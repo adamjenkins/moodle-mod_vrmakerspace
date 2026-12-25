@@ -67,7 +67,7 @@ class mod_vrmakerspace_generator extends testing_module_generator {
      *
      * @param string $tag the bytes the grid repeats
      * @param int $seq the edit sequence number in the header (stored as the version's opcount)
-     * @param int $dim the grid size on each axis (8..256)
+     * @param int $dim the grid size on each axis (8..128)
      * @param int $version the format version: session_manager::SNAPSHOT_VERSIONS
      * @return string
      */
@@ -148,8 +148,7 @@ class mod_vrmakerspace_generator extends testing_module_generator {
     }
 
     /**
-     * The mesh document of a piece holding a molecule and nothing else (the engine's serializeDoc(), MOLECULES-CONTRACT
-     * §3).
+     * The mesh document of a piece holding a molecule and nothing else (the engine's serializeDoc()).
      *
      * @param array $atoms [id, element] pairs; each atom is stored at the origin (the layout places it)
      * @param array $bonds [lo, hi, order] triples

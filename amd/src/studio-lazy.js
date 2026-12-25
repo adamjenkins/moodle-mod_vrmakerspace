@@ -57,7 +57,7 @@ import {startBelowTopBar, watch as watchBottomBar} from 'mod_vrmakerspace/bottom
 import {FAILURE_STRING_KEYS, failure, failureText} from 'mod_vrmakerspace/failures-lazy';
 import {createGuide} from 'mod_vrmakerspace/guide-lazy';
 
-/** Every string of the studio and the modules it hands its strings to (contract §9). */
+/** Every string of the studio and the modules it hands its strings to. */
 const STRING_KEYS = [
     'studio_loading', 'studio_nowebgl', 'studio_readonly', 'studio_failed', 'tools', 'tool_grab', 'tool_twist',
     'tool_add', 'tool_carve', 'tool_smooth', 'tool_inflate', 'tool_pinch', 'tool_flatten', 'tool_shape', 'tool_cutshape',
@@ -103,7 +103,7 @@ const XR_BACKGROUND = new THREE.Color(0xdde3ea);
 
 /**
  * Molecules: a mid blue-grey studio instead of the near-white one, so the white hydrogens and the dark carbons both
- * stand out (owner, 2026-12-22). #8592a3 has WCAG contrast 3.16:1 with white (H) and 3.28:1 with #404040 (C); a band of
+ * stand out. #8592a3 has WCAG contrast 3.16:1 with white (H) and 3.28:1 with #404040 (C); a band of
  * relative luminance 0.254-0.300 is the only one where both reach 3:1. The coloured elements differ from it in hue.
  */
 const MOL_BACKDROP = ['#8a96a8', '#8592a3', '#808d9e'];
@@ -1197,8 +1197,8 @@ const run = (root, config, strings, extra) => {
     let stopped = false;
     let started = false;
     let fullwindow = false;
-    // Tutorial mode: the guided tour and the tutor, for someone who works on the piece, and talking with the tutor
-    // (TUTORIAL-VOICE-CONTRACT.md §2, §7): which ways the site and activity have set up.
+    // Tutorial mode: the guided tour and the tutor, for someone who works on the piece, and talking with the tutor:
+    // which ways the site and activity have set up.
     const {tutorialon, canlisten, canspeak} = tutorialFlags(config, readonly, extra);
     /** @type {Object|null} the tutor (mod_vrmakerspace/tutor-lazy) */
     let tutor = null;
@@ -1671,7 +1671,7 @@ const run = (root, config, strings, extra) => {
     const camerawork = {offset: new THREE.Vector3(), target: new THREE.Vector3()};
 
     /**
-     * The studio state the tutorial's steps are checked against (TUTORIAL-CONTRACT.md §4): a fresh plain object.
+     * The studio state the tutorial's steps are checked against: a fresh plain object.
      *
      * @returns {Object}
      */
@@ -2502,7 +2502,7 @@ export const init = (config) => {
     const pending = new Pending('mod_vrmakerspace/studio-lazy:init');
     const strings = {};
     const extra = {};
-    // A string that is not part of the contract list must never stop the studio.
+    // A string that is not in the list must never stop the studio.
     const optional = Promise.resolve(getString('exportfailed', 'mod_vrmakerspace')).then((value) => {
         // A missing string comes back as [[exportfailed]]: then the bare reason is shown.
         if (value && String(value).indexOf('[[') !== 0) {

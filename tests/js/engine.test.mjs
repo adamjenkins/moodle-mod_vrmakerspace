@@ -381,7 +381,7 @@ test('new engines get a random epoch, start at seq 0 and mark every chunk dirty'
     await assert.rejects(Engine.create({dims: 4}));
 });
 
-test('the default engine is the 128³, 4 mm lump of the build contract', async() => {
+test('the default engine is the 128³, 4 mm lump', async() => {
     const e = await Engine.create();
     const g = e.display;
     assert.equal(g.nx, 128);

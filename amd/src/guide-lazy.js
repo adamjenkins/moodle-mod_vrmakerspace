@@ -57,8 +57,8 @@ const COOKIE_AGE = 365 * 24 * 3600;
 const PHONE = '(max-width: 575.98px)';
 
 /**
- * The pictures of the tools: 24 by 24 line drawings in the colour of the button's text, in the suite's icon style
- * (POLISH-ROUND-2026-11-26.md, Chrome: stroke 2, round caps and joins). Fixed strings, never built from data.
+ * The pictures of the tools: 24 by 24 line drawings in the colour of the button's text, in the icon style of the VR
+ * plugins (stroke 2, round caps and joins). Fixed strings, never built from data.
  */
 const ICONS = {
     'method:sculpt': '<path d="M6 17c-2-3 0-8 4-9 2-3 7-2 8 2 3 2 2 7-1 8-3 2-8 2-11-1z"/>',

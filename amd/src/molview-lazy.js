@@ -14,7 +14,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Draws the molecule from the data the engine posts with every polymesh message (moleculeData, contract §5), in the
+ * Draws the molecule from the data the engine posts with every polymesh message (moleculeData), in the
  * sculpture-local frame: balls in CPK colours, and sticks coloured half and half by the atoms they join. A double or
  * triple bond is two or three thinner sticks side by side, in the plane of a neighbouring atom. Space filling draws
  * the atoms at their van der Waals radii, without sticks.

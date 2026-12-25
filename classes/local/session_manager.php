@@ -135,8 +135,11 @@ class session_manager {
     /** @var int Smallest grid size on each axis. */
     public const SNAPSHOT_MIN_DIM = 8;
 
-    /** @var int Largest grid size on each axis. */
-    public const SNAPSHOT_MAX_DIM = 256;
+    /**
+     * @var int Largest grid size on each axis: that of every piece the studio makes. A larger grid can hold a surface that
+     * takes gigabytes to draw.
+     */
+    public const SNAPSHOT_MAX_DIM = 128;
 
     /** @var float Smallest voxel size, metres. */
     public const SNAPSHOT_MIN_VOXEL = 0.0005;
@@ -499,7 +502,7 @@ class session_manager {
      * Check a snapshot's header against the "VRSC" format, versions 1 and 2.
      *
      * Header (little-endian): 0 "VRSC"; 4 u16 format version (1 or 2); 6 u16 flags (bit 0 = deflate-raw
-     * sections, no other bits); 8, 10, 12 u16 grid size on x, y, z (8..256 each); 14 u16 reserved;
+     * sections, no other bits); 8, 10, 12 u16 grid size on x, y, z (8..128 each); 14 u16 reserved;
      * 16 f32 voxel size in metres (0.0005..0.05); 20 f32 band in metres (> 0); 24 u32 the edit sequence
      * number the data reflects; 28 16 bytes epoch; 44 u32 payload length (file length - 48).
      *
@@ -564,6 +567,8 @@ class session_manager {
      * Data identical to the latest version (both partners of a pair pressing Save, or an autosave with
      * nothing new) does not make a new version: the latest one is returned.
      *
+     * Who saved a version stands in its row alone, not on its file as well: a data deletion clears the row.
+     *
      * @param \stdClass $session the session row
      * @param \context_module $context the activity context
      * @param int $userid who saves it
@@ -584,7 +589,7 @@ class session_manager {
             throw new \moodle_exception('snapshottoolarge', 'mod_vrmakerspace', '', display_size(self::max_snapshot_size()));
         }
         $header = self::validate_snapshot($data);
-        $authors = $header['version'] === self::SNAPSHOT_VERSION ? mesh_section::authors($data) : [];
+        $authors = $header['version'] === self::SNAPSHOT_VERSION ? mesh_section::authors($data, mesh_section::MAX_SELECTED) : [];
         if ($authors === null || !mesh_section::is_grid_whole($data, $header)) {
             throw new \moodle_exception('snapshotinvalid', 'mod_vrmakerspace');
         }
@@ -628,7 +633,7 @@ class session_manager {
                 'itemid' => $snapshot->id,
                 'filepath' => '/',
                 'filename' => self::snapshot_filename($snapshot),
-                'userid' => $userid,
+                'userid' => null,
             ], $data);
             $DB->set_field('vrmakerspace_sessions', 'timemodified', $now, ['id' => $session->id]);
             self::prune_versions($session, $context);
@@ -670,7 +675,7 @@ class session_manager {
                 'itemid' => $snapshot->id,
                 'filepath' => '/',
                 'filename' => self::snapshot_filename($snapshot),
-                'userid' => $userid,
+                'userid' => null,
             ], $data);
             $snapshot->opcount = $opcount;
             $snapshot->filesize = strlen($data);
@@ -818,7 +823,7 @@ class session_manager {
                 'itemid' => $snapshot->id,
                 'filepath' => $file->get_filepath(),
                 'filename' => $file->get_filename(),
-                'userid' => $file->get_userid(),
+                'userid' => null,
             ];
             $file->delete();
             get_file_storage()->create_file_from_string($record, $data);

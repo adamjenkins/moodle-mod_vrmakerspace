@@ -31,7 +31,7 @@ const keysOf = (steps) => steps.map((step) => step.key);
 const chapterKeys = (chapter) => STEPS.filter((step) => step.chapter === chapter && step.applies !== 'SM')
     .map((step) => step.key);
 
-/** Both ways, starting with clay: the contract's order. */
+/** Both ways, starting with clay: the tour's order. */
 const CLAY_FIRST = STEP_KEYS.slice();
 
 /** Both ways, starting with a mesh: as tutorial::applicable_steps('both', true). */

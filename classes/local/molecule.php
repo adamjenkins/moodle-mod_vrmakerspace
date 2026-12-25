@@ -20,7 +20,7 @@ namespace mod_vrmakerspace\local;
  * Molecules on the server: the formula parser and Hill order, the molecule a saved version holds, and how the
  * grading page shows it.
  *
- * The chemistry follows the engine's js/engine/molecule.js (MOLECULES-CONTRACT §2): the same elements, normal
+ * The chemistry follows the engine's js/engine/molecule.js: the same elements, normal
  * valences, Hill order and "complete" rule, so a formula the form accepts is one the studio accepts, and the grading
  * page judges a piece as the studio does.
  *
