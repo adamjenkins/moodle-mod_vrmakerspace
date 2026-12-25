@@ -16,13 +16,16 @@ Version 2026122501, with a database change: `vrmakerspace.lostfiles` and `vrmake
   are left out.
 - A backup made without "Include files" says in its log which activity's files it leaves out, and a restore which activity
   came without them.
-- Selected ids in a saved version are limited to 4,000,000 for all people together, and a grid to 128 to a side, the only
-  size the studio makes: a small crafted file could take gigabytes of memory in the browser of whoever opened it.
 - "Turn into clay" on a mesh that would keep everybody's browser busy for minutes is refused at once.
-- A GLB starting model whose nodes share children or go in a circle is refused; the studio used to load it for ever.
-- A lock sent without a place or with an impossible size is ignored in group work.
-- The file of a saved version no longer keeps the id of who saved it, so that nothing is left of it after a data deletion.
-  The upgrade takes it off the files there are.
+- A damaged GLB starting model that the studio could not finish loading is refused with a message.
+
+### Security
+
+- Saved versions are checked more strictly when they are saved and opened, so that one altered by hand cannot overload the
+  browser of a teacher or a partner. The limits lie above anything the studio makes. Found in our own audit.
+- In group work the studio ignores messages about who works where that make no sense. Found in our own audit.
+- **Privacy:** the file of a saved version no longer keeps the id of who saved it, so that nothing is left of it after a data
+  deletion. The upgrade takes it off the files there are.
 
 ## [0.2.4] - 2026-12-24
 
