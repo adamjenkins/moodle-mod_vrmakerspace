@@ -15,7 +15,7 @@ It is part of the VR room suite (`mod_vrroom`): the studio reuses VR room's buil
 (`vrroomruntime_builtin`) for three.js, the WebXR helpers and the presence codec, and can use VR room's
 companion service (`vrroomruntime_companion` and its `vrroom-sync` server) for larger groups.
 
-**Status: BETA (0.2.4).**
+**Status: BETA (0.2.5).**
 
 ## Requirements
 
@@ -32,10 +32,9 @@ companion service (`vrroomruntime_companion` and its `vrroom-sync` server) for l
 
 Nothing else: individual work and pair work need no server besides Moodle.
 
-Tested for 0.2.4: the automated tests on a Moodle 5.3 site with MariaDB (GitHub Actions also runs them with PHP
-8.3 and PostgreSQL, and PHP 8.4 and MariaDB), and the studio in Chromium at desktop and phone width. Firefox, Safari,
-a VR headset and real voice
-audio were not tested for this release.
+Tested for 0.2.5: the automated tests on a Moodle 5.3 site with MariaDB (GitHub Actions also runs them with PHP
+8.3 and PostgreSQL, and PHP 8.4 and MariaDB), and an upgrade from 0.2.4 with saved work in it. The studio was last tried by hand
+for 0.2.4, in Chromium at desktop and phone width. Firefox, Safari, a VR headset and real voice audio were not tested.
 
 ## Installation
 

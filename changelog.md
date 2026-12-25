@@ -3,9 +3,9 @@
 All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.2.5] - 2026-12-26
 
-Version 2026122501, with a database change: `vrmakerspace.lostfiles` and `vrmakerspace_snapshots.losthash`.
+Version 2026122600, with a database change: `vrmakerspace.lostfiles` and `vrmakerspace_snapshots.losthash`.
 
 ### Fixed
 

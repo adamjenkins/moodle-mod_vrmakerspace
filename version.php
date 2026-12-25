@@ -25,8 +25,8 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'mod_vrmakerspace';
-$plugin->version = 2026122501;
-$plugin->release = '0.2.4';
+$plugin->version = 2026122600;
+$plugin->release = '0.2.5';
 $plugin->maturity = MATURITY_BETA;
 // Moodle 5.3.0 (the v5.3.0 tag's public/version.php: 2026100500.00); Moodle 5.2 is no longer
 // supported.
